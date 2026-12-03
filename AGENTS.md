@@ -305,7 +305,11 @@ one as evidence:
 
 ### Dated analysis / plan
 
-None yet. Open work lists are the root `REMAINING_WORK_<ISODate>.md` files (Rule 9).
+| Document | Contents |
+|---|---|
+| [doc/PROD_API_GAP_PLAN_2026-12-03.md](doc/PROD_API_GAP_PLAN_2026-12-03.md) | CLI 0.1.5 against the production spec (pmcp 0.80.172): coverage, field differences, ROI-ordered plan. |
+
+Open work lists are the root `REMAINING_WORK_<ISODate>.md` files (Rule 9).
 
 ### Diagrams
 
