@@ -176,7 +176,7 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 | `catalogue` | Lists channels, display channels, industries and limits. `--section` prints one section. | `persadomapicli catalogue --section channels` |
 | `score` | Scores 1 to 4 variants for predicted performance and compliance risk. | `persadomapicli score -a "Acme Bank" -v "Your card is waiting" -v "Apply in minutes"` |
 | `optimize` | Generates scored, ranked alternatives for one variant. | `persadomapicli optimize -a "Acme Bank" -v "Your card is waiting" --context "0% intro APR for 15 months"` |
-| `job JOB_ID` | Reads a score or optimize job and waits for it to finish. Jobs are kept for 24 hours. | `persadomapicli job job_0123456789abcdef0123456789abcdef` |
+| `job JOB_ID` | Reads a score, optimize or compliance creative job and waits for it to finish. Jobs are kept for 24 hours. | `persadomapicli job job_0123456789abcdef0123456789abcdef` |
 | `performance` | Predicts the performance of 1 to 10 variants. | `persadomapicli performance -a "Acme Bank" -v "Your card is waiting"` |
 | `uplift` | Projects the optimization potential and uplift of one variant. | `persadomapicli uplift -a "Acme Bank" -v "Apply today" --category click` |
 | `asset create FILE...` | Uploads files as assets (alias `asset upload`). Expiry 1 to 90 days, default 30. `--bucket`, `--path`, `--folder`, `--visibility`. | `persadomapicli asset create brief.pdf --expires-in-days 7 --attr campaign=spring` |
@@ -186,7 +186,7 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 | `asset update ASSET_ID` | Moves an asset (`--path`, `--bucket`) or changes its `--visibility`. | `persadomapicli asset update 0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40 --path campaigns/q4` |
 | `asset delete ASSET_ID...` | Deletes assets. | `persadomapicli asset delete 0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40` |
 | `asset bucket list\|create\|rename\|delete` | Lists and manages buckets. | `persadomapicli asset bucket create "Q4 briefs"` |
-| `compliance text` | Checks one text variant against the advertising rules of US, GB, FR or GR. | `persadomapicli compliance text --country US -v "Get 0% APR for 15 months"` |
+| `compliance text` | Checks one text variant against the advertising rules of US, GB, FR or GR. | `persadomapicli compliance text -a "Acme Bank" --country US -v "Get 0% APR for 15 months"` |
 | `compliance creative ASSET_ID...` | Checks PNG, JPEG, WebP or PDF creatives, one job each. `--upload FILE` uploads first. | `persadomapicli compliance creative --country US --upload ad.png` |
 | `emotions list` | Lists the emotion families, definitions and cues. | `persadomapicli emotions list` |
 | `emotions detect` | Detects the emotions of one text. | `persadomapicli emotions detect -t "Ends tonight: 5% cash back"` |
@@ -197,7 +197,7 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 
 ### Jobs
 
-`score` and `optimize` run as jobs. By default the request asks the API to hold the connection for up to 50 seconds. If the job is still running after that, the command polls it every 2 seconds, and prints the result when it completes. `--async` prints the job id as soon as the API accepts the request, and `persadomapicli job JOB_ID` reads it later. `--timeout` (default 15 minutes) bounds the wait; when it passes, the command exits with an error that names the job so that you can read it later. `job --no-wait` prints the job as it is now.
+`score`, `optimize` and `compliance creative` run as jobs. By default the request asks the API to hold the connection for up to 50 seconds. If the job is still running after that, the command polls it every 2 seconds, and prints the result when it completes. `--async` prints the job id as soon as the API accepts the request, and `persadomapicli job JOB_ID` reads it later. `--timeout` (default 15 minutes) bounds the wait; when it passes, the command exits with an error that names the job so that you can read it later. `job --no-wait` prints the job as it is now.
 
 ### Requests from a file, from stdin or from the editor
 

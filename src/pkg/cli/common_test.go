@@ -695,3 +695,32 @@ func TestNum(t *testing.T) {
 		t.Errorf("num: %q %q", num(nil), num(&v))
 	}
 }
+
+func TestEmotionFlags(t *testing.T) {
+	tests := []struct {
+		name                   string
+		args                   []string
+		wantInd, wantCh, wantV string
+	}{
+		{"unset keeps the request", nil, "FROM_FILE", "FROM_FILE", "v1"},
+		{"set normalises case", []string{"--industry", "retail_ecommerce", "-c", "sms_ems", "--version", "V2"}, "RETAIL_ECOMMERCE", "SMS_EMS", "v2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var fi, fc, fv string
+			cmd := &cobra.Command{Use: "x"}
+			emotionFlags(cmd, &fi, &fc, &fv, "(note)", "(note)")
+			if f := cmd.Flags().Lookup("industry"); f == nil || !strings.Contains(f.Usage, "(note)") {
+				t.Fatalf("industry flag %+v", f)
+			}
+			if err := cmd.ParseFlags(tc.args); err != nil {
+				t.Fatal(err)
+			}
+			ind, ch, v := "FROM_FILE", "FROM_FILE", "v1"
+			applyEmotionFlags(cmd, &ind, &ch, &v, fi, fc, fv)
+			if ind != tc.wantInd || ch != tc.wantCh || v != tc.wantV {
+				t.Errorf("got %q %q %q", ind, ch, v)
+			}
+		})
+	}
+}

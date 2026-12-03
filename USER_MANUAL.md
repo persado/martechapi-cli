@@ -99,9 +99,9 @@ A score runs as a job. The command asks the API to hold the connection for up to
 
 ## 5. Run a job in the background and read it later
 
-**Goal:** start a score or optimize job without waiting, then fetch its result.
+**Goal:** start a score, optimize or compliance creative job without waiting, then fetch its result.
 
-1. Add `--async` to `score` or `optimize`. The command prints the job as soon as the API accepts it.
+1. Add `--async` to `score`, `optimize` or `compliance creative`. The command prints the job as soon as the API accepts it.
 2. Note the job id (`job_` followed by 32 hex digits).
 3. Run `persadomapicli job JOB_ID`. It waits for the job to finish; `--no-wait` prints the job as it is now.
 
@@ -261,11 +261,11 @@ An absolute path, or one containing `..`, is stored as its base name only, so yo
 
 ### Text
 
-1. Run `persadomapicli compliance text --country US -v "TEXT"`. `--country` is US, GB (or UK), FR or GR.
-2. Optionally set `-a`, `--industry`, `--language`, `-c`, `--communication-type`, `--product` (repeatable), `--disclosure` (repeatable), `--prescreened` and `--pii-check`.
+1. Run `persadomapicli compliance text -a BRAND --country US -v "TEXT"`. `-a` names the brand and is required; `--country` is US, GB (or UK), FR or GR.
+2. Optionally set `--industry`, `--language`, `-c`, `--communication-type`, `--product` (repeatable), `--disclosure` (repeatable), `--prescreened` and `--pii-check`.
 
 ```sh
-persadomapicli compliance text --country US --industry FINANCIAL_SERVICES \
+persadomapicli compliance text -a "Acme Bank" --country US --industry FINANCIAL_SERVICES \
   -v "Get 0% APR for 15 months. Apply today."
 ```
 

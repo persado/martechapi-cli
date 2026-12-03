@@ -8,7 +8,7 @@ sequenceDiagram
     C->>C: build request from file, then changed flags
     C->>V: finalize (edit loop if --edit)
     V-->>C: request valid, or error before any network call
-    C->>A: endpoint method with the request (wait=50 for score and optimize unless --async)
+    C->>A: endpoint method with the request (wait=50 for score, optimize and compliance creative unless --async)
     loop up to 3 resends on 429 rate_limited or 503
         A->>S: HTTPS request with Bearer key
         S-->>A: status and body
