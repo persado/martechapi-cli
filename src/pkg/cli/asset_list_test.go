@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/persado/martechapi-cli/src/pkg/api"
+
 	"github.com/persado/martechapi-cli/src/pkg/editor"
 )
 
@@ -55,6 +57,10 @@ func TestAssetList(t *testing.T) {
 		{"all with cursor", []string{"--all", "--cursor", "x"}, 1, nil, nil, "cannot be combined", nil},
 		{"cursor too long", []string{"--cursor", strings.Repeat("x", 513)}, 1, nil, nil, "at most 512", nil},
 		{"server error", []string{"--cursor", "nope"}, 1, nil, nil, "bad (HTTP 400", []string{"cursor=nope"}},
+		{"bucket and folder", []string{"--bucket", "brand_guidelines", "--folder", "c/q4"}, 0, []string{"Bucket", "Path", "Visibility"}, nil, "", []string{"bucket=brand_guidelines&folder=c%2Fq4"}},
+		{"root folder", []string{"--folder", ""}, 0, []string{"one.txt"}, nil, "", []string{"folder="}},
+		{"bad bucket", []string{"--bucket", "Bad"}, 1, nil, nil, "bucket", nil},
+		{"bad folder", []string{"--folder", "a/../b"}, 1, nil, nil, "folder", nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,6 +158,21 @@ func TestShortTime(t *testing.T) {
 	} {
 		if got := shortTime(in); got != want {
 			t.Errorf("shortTime(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRenderAssetsPlacement(t *testing.T) {
+	var b strings.Builder
+	link := "https://p"
+	err := renderAssets(&b, []api.Asset{
+		{ID: "a1", Bucket: "brand_guidelines", Path: "c/q4/x.pdf", Filename: "x.pdf", Visibility: "public", Permalink: &link},
+		{ID: "a2", Filename: "y.pdf"},
+	})
+	got := normalizeLines(b.String())
+	for _, want := range []string{"a1 brand_guidelines c/q4/x.pdf x.pdf", "public", "a2 - - y.pdf"} {
+		if err != nil || !strings.Contains(got, want) {
+			t.Errorf("render lacks %q (err %v):\n%s", want, err, got)
 		}
 	}
 }

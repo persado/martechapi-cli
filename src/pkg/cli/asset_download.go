@@ -4,14 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
-	"github.com/persado/martechapi-cli/src/pkg/api"
 	"github.com/spf13/cobra"
 )
 
@@ -54,11 +52,7 @@ partial file. The saved path and size are printed on stderr.`,
 			}
 			resp, err := c.DownloadAsset(cmd.Context(), req.ID)
 			if err != nil {
-				var apiErr *api.Error
-				if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
-					return fmt.Errorf("asset %s not found or expired; list your assets with: persadomapicli asset list: %w", req.ID, err)
-				}
-				return err
+				return assetErr(req.ID, err)
 			}
 			defer func() { _ = resp.Body.Close() }()
 			if out == "-" {

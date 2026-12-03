@@ -242,6 +242,7 @@ The remaining work ("still open" or "bugs found but not created by me" or "still
 - When the spec says a field is required whenever its parent is present (`generation.contentSeedingEnabled`), the Go field is a pointer, so that a missing value differs from `false`. A plain `bool` silently sent `false`.
 - An enum check must reject the empty string where the spec has no empty value: `responseCategories: [""]` passed locally and failed on the server.
 - Check a media type with `mime.ParseMediaType`, as the server does. A test for `contains "/"` accepted `text/`.
+- A response whose shape depends on a discriminator is decoded by it: `Job.result` follows `Job.kind`. A `create` job read as a score printed scores without text.
 
 Lessons from the 0.1.3 review, 2026-11-18.
 
@@ -264,6 +265,8 @@ Lessons from the 0.1.3 review, 2026-11-18.
 ## 16. Smoke test against staging before a PR **Unit tests prove the code matches our reading of the spec; only the server proves the reading.**
 
 - Run every changed command once against `https://stg-api.persado.com/api` with `--api-key-file`. Never print, log or commit the key. Keep staging assets few and small.
+- A free sample request returns fixed output and proves only the request shape. Verify behaviour with one paid run: on 2026-12-03 the samples hid that paid runs ignore `account.name` and that `/v1/performance` returns empty locale fields.
+- When the server and the spec disagree, the CLI follows the server and the difference goes into `REMAINING_WORK_<ISODate>.md` for the pmcp team: `/v1/create` requires `account`, which the spec marks optional.
 
 ## Pre-Commit Checklist
 
@@ -305,7 +308,11 @@ one as evidence:
 
 ### Dated analysis / plan
 
-None yet. Open work lists are the root `REMAINING_WORK_<ISODate>.md` files (Rule 9).
+| Document | Contents |
+|---|---|
+| [doc/PROD_API_GAP_PLAN_2026-12-03.md](doc/PROD_API_GAP_PLAN_2026-12-03.md) | CLI 0.1.5 against the production spec (pmcp 0.80.172): coverage, field differences, ROI-ordered plan. |
+
+Open work lists are the root `REMAINING_WORK_<ISODate>.md` files (Rule 9).
 
 ### Diagrams
 

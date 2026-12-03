@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"maps"
 	"mime"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -62,7 +65,11 @@ const (
 	MaxAssetAttributes     = 20
 	MaxAssetListLimit      = 200
 	MaxExpiresInDays       = 90
+	MaxAssetPathLength     = 512
 )
+
+// Visibilities are the values of an asset's visibility.
+var Visibilities = []string{"public", "private"}
 
 var (
 	countryRe   = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -70,6 +77,7 @@ var (
 	jobIDRe     = regexp.MustCompile(`^job_[0-9a-f]{32}$`)
 	uuidRe      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	attrKeyRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	bucketKeyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	reservedKey = []string{"filename", "content-type", "owner", "objectId", "version", "contentLength", "expiresAt"}
 )
 
@@ -184,28 +192,23 @@ func (r *OptimizeRequest) Validate() error {
 	c.channels(r.Channel, r.DisplayChannel)
 	c.account(r.Account)
 	c.touchpoints("variant", r.Channel, r.Variant)
-	if n := utf8.RuneCountInString(strings.TrimSpace(r.Context)); n > MaxContextLength {
+	c.guidance(r.Context, r.AlwaysUse, r.CharacterLimits, r.Generation)
+	return c.err()
+}
+
+// guidance checks the generation guidance that optimize and create share.
+func (c *checker) guidance(context string, alwaysUse []string, limits map[string]int, g *Generation) {
+	if n := utf8.RuneCountInString(strings.TrimSpace(context)); n > MaxContextLength {
 		c.add("context", "must be at most %d characters (got %d)", MaxContextLength, n)
 	}
-	if len(r.AlwaysUse) > MaxAlwaysUse {
-		c.add("alwaysUse", "must hold at most %d terms (got %d)", MaxAlwaysUse, len(r.AlwaysUse))
+	if len(alwaysUse) > MaxAlwaysUse {
+		c.add("alwaysUse", "must hold at most %d terms (got %d)", MaxAlwaysUse, len(alwaysUse))
 	}
-	for i, t := range r.AlwaysUse {
+	for i, t := range alwaysUse {
 		c.length(fmt.Sprintf("alwaysUse[%d]", i), t, 1, MaxAlwaysUseLength)
 	}
-	c.limits("characterLimits", r.CharacterLimits)
-	if b := r.Brand; b != nil {
-		if b.StyleSetName != "" {
-			c.length("brand.styleSetName", b.StyleSetName, 1, 256)
-		}
-		for i, e := range b.ExclusionList {
-			if strings.TrimSpace(e) == "" {
-				c.add(fmt.Sprintf("brand.exclusionList[%d]", i), "must not be empty")
-			}
-		}
-		c.limits("brand.characterLimits", b.CharacterLimits)
-	}
-	if g := r.Generation; g != nil {
+	c.limits("characterLimits", limits)
+	if g != nil {
 		if g.AssistantID != "" {
 			c.length("generation.assistantId", g.AssistantID, 1, 128)
 		}
@@ -213,6 +216,49 @@ func (r *OptimizeRequest) Validate() error {
 			c.add("generation.contentSeedingEnabled", "is required when generation is set; use true or false (--content-seeding)")
 		}
 	}
+}
+
+// Create limits.
+const (
+	MaxCreateVariants   = 15
+	MaxCreateOffer      = 2000
+	MaxCampaignIDLength = 128
+)
+
+// CreateScores are the scores a create run can return.
+var CreateScores = []string{"performance", "compliance"}
+
+// Validate checks r against the API's rules. The server requires account,
+// although the spec marks it optional.
+func (r *CreateRequest) Validate() error {
+	var c checker
+	if r.Channel == "" {
+		c.add("channel", "is required: one of %s", strings.Join(Channels, ", "))
+	}
+	c.channels(r.Channel, r.DisplayChannel)
+	c.account(r.Account)
+	c.length("brief.offer", r.Brief.Offer, 1, MaxCreateOffer)
+	if n := r.NumVariants; n != nil && (*n < 1 || *n > MaxCreateVariants) {
+		c.add("numVariants", "must be 1 to %d (got %d)", MaxCreateVariants, *n)
+	}
+	for i, s := range r.Scores {
+		if !slices.Contains(CreateScores, s) {
+			c.add(fmt.Sprintf("scores[%d]", i), "%q is not one of %s", s, strings.Join(CreateScores, ", "))
+		} else if slices.Index(r.Scores, s) != i {
+			c.add(fmt.Sprintf("scores[%d]", i), "%q is listed twice", s)
+		}
+	}
+	if id := r.CampaignID; id != "" {
+		switch {
+		case utf8.RuneCountInString(id) > MaxCampaignIDLength:
+			c.add("campaignId", "must be 1 to %d characters", MaxCampaignIDLength)
+		case strings.TrimSpace(id) != id:
+			c.add("campaignId", "must not start or end with a space")
+		case strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0:
+			c.add("campaignId", "must hold printable characters only")
+		}
+	}
+	c.guidance(r.Context, r.AlwaysUse, r.CharacterLimits, r.Generation)
 	return c.err()
 }
 
@@ -274,6 +320,7 @@ func (m *AssetMetadata) Validate(maxBytes int64) error {
 	if m.ExpiresInDays != 0 && (m.ExpiresInDays < 1 || m.ExpiresInDays > MaxExpiresInDays) {
 		c.add("expiresInDays", "must be 1 to %d", MaxExpiresInDays)
 	}
+	c.assetPlace(m.Path, m.Bucket, m.Visibility)
 	if m.Owner != "" && !strings.Contains(m.Owner, "@") {
 		c.add("owner", "must be an e-mail address")
 	}
@@ -294,10 +341,286 @@ func (m *AssetMetadata) Validate(maxBytes int64) error {
 	return c.err()
 }
 
+// assetPlace checks the optional path, bucket and visibility of an asset.
+func (c *checker) assetPlace(path, bucket, visibility string) {
+	if path != "" {
+		c.assetPath("path", path)
+	}
+	if bucket != "" && !ValidBucketKey(bucket) {
+		c.add("bucket", "%q is not a bucket key: 1 to 63 of a-z, 0-9, '_' and '-', starting with a letter or digit", bucket)
+	}
+	if visibility != "" {
+		c.oneOf("visibility", visibility, Visibilities)
+	}
+}
+
+// assetPath checks a path or folder: at most 512 characters, no control
+// character, no leading "/", and no "..", "." or empty segment.
+func (c *checker) assetPath(field, p string) {
+	if n := utf8.RuneCountInString(p); n > MaxAssetPathLength {
+		c.add(field, "must be at most %d characters (got %d)", MaxAssetPathLength, n)
+		return
+	}
+	if strings.ContainsFunc(p, isControl) {
+		c.add(field, "must not contain control characters")
+		return
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			c.add(field, "%q must be segments separated by single '/', with no leading or trailing '/' and no '.' or '..' segment, such as campaigns/q4/brief.pdf", p)
+			return
+		}
+	}
+}
+
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
+
+// ValidateAssetPlace checks the optional path, bucket and visibility of an
+// asset update or list filter. An empty folder means the root folder.
+func ValidateAssetPlace(path, bucket, visibility string) error {
+	var c checker
+	c.assetPlace(path, bucket, visibility)
+	return c.err()
+}
+
+// ValidateFolder checks a folder filter; "" (the root folder) is valid.
+func ValidateFolder(folder string) error {
+	var c checker
+	if folder != "" {
+		c.assetPath("folder", folder)
+	}
+	return c.err()
+}
+
+// ValidBucketKey reports whether key has the bucket key format.
+func ValidBucketKey(key string) bool { return bucketKeyRe.MatchString(key) }
 
 // ValidJobID reports whether id has the job id format job_<32 hex digits>.
 func ValidJobID(id string) bool { return jobIDRe.MatchString(id) }
 
 // ValidAssetID reports whether id is a UUID.
 func ValidAssetID(id string) bool { return uuidRe.MatchString(id) }
+
+// MaxBucketNameLength is the longest bucket display name.
+const MaxBucketNameLength = 64
+
+// Validate checks an asset update: a UUID id and at least one of path,
+// bucket and visibility.
+func (u *AssetUpdate) Validate() error {
+	var c checker
+	if !ValidAssetID(u.ID) {
+		c.add("id", "%q is not an asset id (a UUID, as printed by asset create or asset list)", u.ID)
+	}
+	if u.Path == nil && u.Bucket == "" && u.Visibility == "" {
+		c.add("path", "give at least one of path, bucket and visibility")
+	}
+	path := ""
+	if u.Path != nil {
+		path = *u.Path
+	}
+	c.assetPlace(path, u.Bucket, u.Visibility)
+	return c.err()
+}
+
+// Validate checks a bucket create: a name and an optional key.
+func (b *BucketCreate) Validate() error {
+	var c checker
+	c.bucketName(b.Name)
+	if b.Key != "" && !ValidBucketKey(b.Key) {
+		c.add("key", "%q is not a bucket key: 1 to 63 of a-z, 0-9, '_' and '-', starting with a letter or digit", b.Key)
+	}
+	return c.err()
+}
+
+// Validate checks a bucket rename: a key and a new name.
+func (b *BucketRename) Validate() error {
+	var c checker
+	if !ValidBucketKey(b.Key) {
+		c.add("key", "%q is not a bucket key: 1 to 63 of a-z, 0-9, '_' and '-', starting with a letter or digit", b.Key)
+	}
+	c.bucketName(b.Name)
+	return c.err()
+}
+
+// bucketName checks a display name as the server does after trimming spaces.
+func (c *checker) bucketName(name string) {
+	n := strings.TrimSpace(name)
+	switch {
+	case n == "":
+		c.add("name", "is required")
+	case utf8.RuneCountInString(n) > MaxBucketNameLength:
+		c.add("name", "must be at most %d characters (got %d)", MaxBucketNameLength, utf8.RuneCountInString(n))
+	case strings.ContainsFunc(n, isControl):
+		c.add("name", "must not contain control characters")
+	}
+}
+
+// Compliance enums and limits, as in the production spec.
+var (
+	ComplianceCountries = []string{"US", "GB", "UK", "FR", "GR"}
+	CommunicationTypes  = []string{"PROMOTIONAL", "ACCOUNT_SERVICING", "SERVICING", "TRANSACTIONAL", "OPERATIONAL",
+		"OPERATIONAL_TRANSACTIONAL", "RELATIONSHIP", "REGULATORY_NOTICE", "REGULATORY_LEGAL_NOTICE", "LEGAL_NOTICE",
+		"DISCLOSURE_DRIVEN", "DISCLOSURE_DRIVEN_UPDATE"}
+	Products = []string{"CREDIT_CARDS", "PERSONAL_LOAN", "PERSONAL_LINE_OF_CREDIT", "MORTGAGE", "MORTGAGE_REFINANCE",
+		"HOME_LOAN", "HOME_EQUITY_LOAN", "HELOC", "CHECKING_ACCOUNT", "SAVINGS_ACCOUNT", "MONEY_MARKET",
+		"CERTIFICATE_OF_DEPOSIT", "INVESTMENTS", "MUTUAL_FUNDS", "SECURITIES", "INSURANCE", "LIFE_INSURANCE", "AUTO_INSURANCE"}
+	RiskTiers = []string{"Low", "Medium", "High"}
+	// CreativeMimeTypes are the file types a creative check reads.
+	CreativeMimeTypes = []string{"image/png", "image/jpeg", "image/webp", "application/pdf"}
+)
+
+const (
+	MaxComplianceProducts    = 20
+	MaxDisclosures           = 20
+	MaxDisclosureLength      = 10000
+	MaxDisclosureURLLength   = 2048
+	MaxComplianceVariantText = 262144
+	// MaxCreativeBytes is the largest file a creative check reads (10 MiB).
+	MaxCreativeBytes = 10 << 20
+	// SampleCreative is the assetId of the free sample creative check.
+	SampleCreative = "sample-creative"
+)
+
+// Validate checks a text compliance request.
+func (r *ComplianceRequest) Validate() error {
+	var c checker
+	c.oneOf("channel", r.Channel, Channels)
+	c.complianceAccount(r.Account, true)
+	c.touchpoints("variant", r.Channel, r.Variant)
+	total, blank := 0, true
+	for _, v := range r.Variant {
+		total += utf8.RuneCountInString(v)
+		if strings.TrimSpace(v) != "" {
+			blank = false
+		}
+	}
+	if len(r.Variant) > 0 && blank {
+		c.add("variant", "needs at least one touchpoint that is not blank")
+	}
+	if total > MaxComplianceVariantText {
+		c.add("variant", "must hold at most %d characters in all (got %d)", MaxComplianceVariantText, total)
+	}
+	c.complianceCommon(r.CommunicationType, r.Products, r.Disclosures)
+	return c.err()
+}
+
+// Validate checks a creative compliance request.
+func (r *ComplianceCreativeRequest) Validate() error {
+	var c checker
+	if r.AssetID != SampleCreative && !ValidAssetID(r.AssetID) {
+		c.add("assetId", "%q is not an asset id (a UUID, as printed by asset create or asset list, or %s)", r.AssetID, SampleCreative)
+	}
+	c.oneOf("channel", r.Channel, DisplayChannels)
+	c.complianceAccount(r.Account, false)
+	c.complianceCommon(r.CommunicationType, r.Products, r.Disclosures)
+	c.oneOf("minReportedTier", r.MinReportedTier, RiskTiers)
+	return c.err()
+}
+
+// complianceAccount checks the account of a compliance check; the brand name
+// is required only for text.
+func (c *checker) complianceAccount(a ComplianceAccount, nameRequired bool) {
+	if nameRequired || a.Name != "" {
+		c.length("account.name", a.Name, 1, 256)
+	}
+	if a.Country == "" {
+		c.add("account.country", "is required: one of %s", strings.Join(ComplianceCountries, ", "))
+	}
+	c.oneOf("account.country", a.Country, ComplianceCountries)
+	c.oneOf("account.industry", a.Industry, Industries)
+	if a.Language != "" && !languageRe.MatchString(a.Language) {
+		c.add("account.language", "must be a lower-case language code without region, such as en or fr")
+	}
+}
+
+// complianceCommon checks the fields text and creative checks share.
+func (c *checker) complianceCommon(commType string, products []string, ds []ComplianceDisclosure) {
+	c.oneOf("communicationType", commType, CommunicationTypes)
+	if len(products) > MaxComplianceProducts {
+		c.add("products", "must hold at most %d products (got %d)", MaxComplianceProducts, len(products))
+	}
+	for i, p := range products {
+		if !slices.Contains(Products, p) {
+			c.add(fmt.Sprintf("products[%d]", i), "%q is not one of %s", p, strings.Join(Products, ", "))
+		}
+	}
+	if len(ds) > MaxDisclosures {
+		c.add("disclosures", "must hold at most %d disclosures (got %d)", MaxDisclosures, len(ds))
+	}
+	for i, d := range ds {
+		f := fmt.Sprintf("disclosures[%d]", i)
+		c.length(f+".content", d.Content, 1, MaxDisclosureLength)
+		if d.URL != "" {
+			u, err := url.Parse(d.URL)
+			if len(d.URL) > MaxDisclosureURLLength || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				c.add(f+".url", "must be an http or https URL with a host, at most %d characters", MaxDisclosureURLLength)
+			}
+		}
+		for _, fd := range [][2]string{{"versionDate", d.VersionDate}, {"expiresAt", d.ExpiresAt}} {
+			if _, err := time.Parse(time.DateOnly, fd[1]); fd[1] != "" && err != nil {
+				c.add(f+"."+fd[0], "%q is not a date in the form YYYY-MM-DD", fd[1])
+			}
+		}
+	}
+}
+
+// Emotion limits and the classifier versions.
+const (
+	MaxEmotionText     = 2000
+	MaxEmotionTopK     = 15
+	MaxEmotionMessages = 10
+)
+
+// EmotionVersions are the values of an emotions request's version.
+var EmotionVersions = []string{"v1", "v2"}
+
+// Validate checks an emotion detection request.
+func (r *EmotionsRequest) Validate() error {
+	var c checker
+	c.emotionText("text", r.Text)
+	if r.TopK != 0 && (r.TopK < 1 || r.TopK > MaxEmotionTopK) {
+		c.add("topK", "must be 1 to %d (0 uses the server default, 5), got %d", MaxEmotionTopK, r.TopK)
+	}
+	if r.Threshold < 0 || r.Threshold > 1 {
+		c.add("threshold", "must be 0 to 1, got %g", r.Threshold)
+	}
+	if (r.Industry == "") != (r.Channel == "") {
+		c.add("industry", "send industry and channel together, or neither")
+	}
+	c.oneOf("industry", r.Industry, Industries)
+	c.oneOf("channel", r.Channel, Channels)
+	c.oneOf("version", r.Version, EmotionVersions)
+	return c.err()
+}
+
+// Validate checks an emotion score request.
+func (r *EmotionScoreRequest) Validate() error {
+	var c checker
+	if n := len(r.Messages); n < 1 || n > MaxEmotionMessages {
+		c.add("messages", "must hold 1 to %d messages, got %d", MaxEmotionMessages, n)
+	}
+	for i, m := range r.Messages {
+		c.emotionText(fmt.Sprintf("messages[%d]", i), m)
+	}
+	if r.Industry == "" {
+		c.add("industry", "is required: one of %s", strings.Join(Industries, ", "))
+	}
+	if r.Channel == "" {
+		c.add("channel", "is required: one of %s", strings.Join(Channels, ", "))
+	}
+	c.oneOf("industry", r.Industry, Industries)
+	c.oneOf("channel", r.Channel, Channels)
+	c.oneOf("version", r.Version, EmotionVersions)
+	return c.err()
+}
+
+// emotionText checks a text of 1 to 2000 characters that is not blank.
+func (c *checker) emotionText(field, s string) {
+	n := utf8.RuneCountInString(s)
+	switch {
+	case strings.TrimSpace(s) == "":
+		c.add(field, "is required and must not be blank")
+	case n > MaxEmotionText:
+		c.add(field, "must be at most %d characters (got %d)", MaxEmotionText, n)
+	}
+}

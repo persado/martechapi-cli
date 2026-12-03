@@ -169,3 +169,12 @@ func TestNormalizeCategory(t *testing.T) {
 		}
 	}
 }
+
+func TestUpliftPIICheck(t *testing.T) {
+	var got map[string]any
+	srv := upliftServer(t, http.StatusOK, `{"performance":1,"potential":2,"atPotential":false,"uplift":[]}`, &got)
+	code, _, errb := runCLI("uplift", "--base-url", srv.URL, "--api-key", "pmk_test", "-a", "A", "-v", "x", "--pii-check")
+	if code != 0 || got["piiCheck"] != true {
+		t.Errorf("exit %d stderr %q body %v", code, errb, got)
+	}
+}
