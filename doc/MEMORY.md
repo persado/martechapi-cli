@@ -16,7 +16,10 @@ Each MFR states the rule, the bug that prompted it and the date.
 
 ### 2026-12-03
 
-- 0.2.0 on branch `feature/prod-api-gap`, one commit per phase of `MARTECH_UPD_DEC3.md`: phase 1 (asset bucket, path and visibility, `--pii-check`, credit headers, word attribution, brand options removed), phase 2 (`asset update`, `asset delete`, `asset bucket`), phase 3 (`compliance text`, `compliance creative`, `job` by kind) and phase 5 (`emotions list|detect|score`). Phase 4 (`create`) is open.
+- 0.2.0 on branch `feature/prod-api-gap`, one commit per phase of `MARTECH_UPD_DEC3.md`: phase 1 (asset bucket, path and visibility, `--pii-check`, credit headers, word attribution, brand options removed), phase 2 (`asset update`, `asset delete`, `asset bucket`), phase 3 (`compliance text`, `compliance creative`, `job` by kind), phase 4 (`create`) and phase 5 (`emotions list|detect|score`). Merged into `develop` with `--no-ff`, so the branch is one landing (Rule 8).
+- The production spec is served at `https://api.persado.com/api/persado-api.json`; on 2026-12-03 it was byte-identical to the pmcp `main` file the plan used.
+- The server can disagree with its spec: `/v1/create` requires `account` although the spec marks it optional. A paid run, not the free sample, is the test, because samples return fixed output. Server findings go to REMAINING_WORK for the pmcp team.
+- USER_MANUAL screenshots were recaptured on production with the key passed to tmux through the environment, never typed.
 - Every phase was verified against production (`https://api.persado.com/api`, account 1777) with a key file; paid runs were kept to one or two per command, and every asset and bucket created for the checks was deleted.
 - In zsh a variable that holds a command with arguments does not word-split; use a shell function for the repeated base command.
 - Coverage 95.7 %.

@@ -6,7 +6,7 @@
 | Audience | Martech API users who score, optimize and predict copy, check compliance, detect emotions and manage assets, from a terminal or a script |
 | Scope | Every command of `persadomapicli` except `completion`. The API's Developer keys operations are not part of the tool. |
 
-`persadomapicli` sends requests to the Persado Martech API from the command line. Each task below gives the goal, the command and the result to expect. Every screenshot is a real run against the staging API (`https://stg-api.persado.com/api`) on 2026-11-18, captured in a tmux session. The screenshots show version 0.1.3: the score and optimize tables then still had a `Brand fit` column, and the commands added in 0.2.0 have none. Scores, job ids and dates differ in your runs.
+`persadomapicli` sends requests to the Persado Martech API from the command line. Each task below gives the goal, the command and the result to expect. Every screenshot is a real run of version 0.2.0 against the production API (`https://api.persado.com/api`) on 2026-12-03, captured in a tmux session. Scores, job ids and dates differ in your runs.
 
 Installation is described in the [README](README.md#quickstart).
 
@@ -142,6 +142,8 @@ persadomapicli create -a "Acme Bank" --industry FINANCIAL_SERVICES -c PUSH_NOTIF
   --variants 3 --score performance --score compliance
 ```
 
+![create](doc/manual/create.png)
+
 **Expected result:** the job summary, then the variants ranked best first, one column per touchpoint of the channel in the channel's order. Variants that break a limit or a required term, or whose compliance risk is high, are discarded, so fewer can return: the Notice line then says `below_target`, or `no_variants` when none is left. A run costs 5 credits; the offer shown in `create --help` runs a free sample.
 
 ## 8. Predict performance
@@ -264,12 +266,18 @@ An absolute path, or one containing `..`, is stored as its base name only, so yo
 
 1. Run `persadomapicli asset delete ASSET_ID...`.
 
+![asset delete](doc/manual/asset-delete.png)
+
 **Expected result:** one row per deleted asset. An id that is not found is reported on stderr, the other ids are still deleted, and the exit code is 1. An asset not deleted is removed when it expires.
 
 ### Buckets
 
 1. `persadomapicli asset bucket list` prints the buckets and, on stderr, how many of your own buckets exist out of the maximum.
 2. `asset bucket create NAME [--key KEY]`, `asset bucket rename KEY NAME` and `asset bucket delete KEY` manage your own buckets. System buckets cannot be renamed or deleted, and a bucket that still holds assets cannot be deleted; the error names the next step.
+
+The screenshot creates a bucket, moves an asset into it with `asset update`, and lists the buckets.
+
+![asset bucket and asset update](doc/manual/asset-bucket.png)
 
 ## 12. Check compliance
 
@@ -285,12 +293,16 @@ persadomapicli compliance text -a "Acme Bank" --country US --industry FINANCIAL_
   -v "Get 0% APR for 15 months. Apply today."
 ```
 
+![compliance text](doc/manual/compliance-text.png)
+
 **Expected result:** the overall risk and assessment, then each finding with its regulation, risk, the content flagged and the rationale, then the regulations checked and the reminders. The call is synchronous and costs one run unit.
 
 ### Creative
 
 1. Upload the creative with `asset create`, or let the command do it: `persadomapicli compliance creative --country US --upload ad.png`. PNG, JPEG, WebP and PDF files of at most 10 MiB are accepted; the type and size are checked before the upload.
 2. To check assets already uploaded, pass their ids: `persadomapicli compliance creative --country US ASSET_ID...`. `--min-tier` hides findings below a risk tier, and `--async` returns the job without waiting.
+
+![compliance creative with --upload](doc/manual/compliance-creative.png)
 
 **Expected result:** one job per creative, each costing two run units: its risk, the findings, the recommended disclosures and the copy read from the creative. Several creatives end with a summary table. `persadomapicli job JOB_ID` reads a creative check later.
 
@@ -303,6 +315,8 @@ The asset id `sample-creative` and the texts shown in `compliance text --help` r
 1. `persadomapicli emotions list` prints the emotion families and each emotion's definition and cues. It is free.
 2. `persadomapicli emotions detect -t "TEXT"` lists the emotions of one text (up to 2000 characters), highest confidence first. `--top-k` and `--threshold` limit the list; `--industry` with `-c` adds each emotion's benchmark performance lift and win rate.
 3. `persadomapicli emotions score --industry FINANCIAL_SERVICES -c EMAIL_SUBJECT -m "MESSAGE" -m "MESSAGE"` scores 1 to 10 messages.
+
+![emotions detect and score](doc/manual/emotions.png)
 
 **Expected result:** detect prints one row per emotion with its family, confidence, lift, win rate and benchmark. Score prints one row per message with its emotion score, win-rate score, coverage, benchmark and top emotion. A channel or industry without a benchmark (ADWORD, DIRECT_MAIL, EDUCATION) prints `-` for the scores and a `no_benchmark` notice. Detect and score cost one run unit each; the texts shown in their `--help` run free samples.
 

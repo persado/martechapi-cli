@@ -1,6 +1,6 @@
 # Remaining work, 2026-12-03
 
-Open items after the 0.2.0 work on `feature/prod-api-gap` (phases 1, 2, 3 and 5 of `MARTECH_UPD_DEC3.md`, not yet pushed). This file replaces every earlier `REMAINING_WORK_*` file; finished items were removed.
+Open items after release candidate 0.2.0 (all five phases of `MARTECH_UPD_DEC3.md`, merged into `develop`). This file replaces every earlier `REMAINING_WORK_*` file; finished items were removed.
 
 | Item | Why it is open |
 |---|---|
@@ -8,9 +8,9 @@ Open items after the 0.2.0 work on `feature/prod-api-gap` (phases 1, 2, 3 and 5 
 | Test `--edit` in a real Windows terminal (PowerShell, Windows Terminal) | The Bubble Tea editor was tested only through its model, piped input and tmux on macOS. |
 | Review `httpTimeout` (2 min per exchange) against slow links | A 10 MiB upload needs at least 85 KB/s to finish; the server allows 10 min. A per-command timeout for asset transfers may be needed. |
 | Confirm on the server whether `alwaysUse` terms must appear in the original variant | The spec is ambiguous; the CLI does not check it locally. |
-| pmcp does not serve the OpenAPI spec at `api.persado.com/api/openapi.json` | Answers 404; the plan used the pmcp `main` file at the deployed commit. |
-| Phase 4 of `MARTECH_UPD_DEC3.md`: the `create` command | Not requested in this round. `job` prints a `create` job's header and points to `-o json`. |
-| Push `feature/prod-api-gap` and open the PR to `develop` | Waiting for the maintainer. |
-| Recapture the `USER_MANUAL.md` screenshots on 0.2.0 | The screenshots show 0.1.3 with the `Brand fit` column; sections 10 (update, delete, buckets), 11 and 12 have none. |
-| pmcp: `POST /v1/performance` returns `resolvedLanguage: ""` and `localeSource: ""` | The spec enum has no empty value. The CLI does not validate responses, so nothing fails; reported here for the pmcp team. |
 | Staging test assets expire on their own | `smoke.txt` expires 2026-12-17. The production verification assets of this round were deleted. |
+| pmcp: `POST /v1/performance` returns `resolvedLanguage: ""` and `localeSource: ""` on every paid call | The spec makes both required and gives `localeSource` the enum `request`, `account_language`, `account_country`, `default`, with no empty value. Two paid calls on 2026-12-03 returned `""` with and without `--language en`; with `--language en`, `localeSource` should be `request`. The free sample returns `en` and `account_language`, so sample-based tests do not catch it. The CLI prints `-`; no CLI change. |
+| pmcp: paid `score`, `optimize` and `create` runs ignore `account.name` | Every paid run on 2026-12-03 sent `account.name` "Acme Bank" (confirmed on the wire for `create`) and got back the key's account as brand: "Silverton Financial", or "Silverton Store" for a `score` without `--industry`. Generated copy names Silverton Financial. Free samples echo the name because their output is fixed. The USER_MANUAL screenshots show this. |
+| pmcp: `POST /v1/create` without `account` answers `400 account: is required` | The spec lists only `channel` and `brief` as required. The CLI follows the server and requires `-a`. |
+| pmcp: `CreateRequest` lists `generation`, whose description says "Optimize only" | The CLI accepts it in `--file` but has no flags for it. Ask which is right. |
+| pmcp: create ranks are not ordered by performance | The sample ranks a variant with performance 38 first and one with 67 third. Same open question as the brand weight in optimize ranking (`MARTECH_UPD_DEC3.md` section 10). |

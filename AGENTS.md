@@ -265,6 +265,8 @@ Lessons from the 0.1.3 review, 2026-11-18.
 ## 16. Smoke test against staging before a PR **Unit tests prove the code matches our reading of the spec; only the server proves the reading.**
 
 - Run every changed command once against `https://stg-api.persado.com/api` with `--api-key-file`. Never print, log or commit the key. Keep staging assets few and small.
+- A free sample request returns fixed output and proves only the request shape. Verify behaviour with one paid run: on 2026-12-03 the samples hid that paid runs ignore `account.name` and that `/v1/performance` returns empty locale fields.
+- When the server and the spec disagree, the CLI follows the server and the difference goes into `REMAINING_WORK_<ISODate>.md` for the pmcp team: `/v1/create` requires `account`, which the spec marks optional.
 
 ## Pre-Commit Checklist
 
