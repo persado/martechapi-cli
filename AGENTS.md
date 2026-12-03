@@ -242,6 +242,7 @@ The remaining work ("still open" or "bugs found but not created by me" or "still
 - When the spec says a field is required whenever its parent is present (`generation.contentSeedingEnabled`), the Go field is a pointer, so that a missing value differs from `false`. A plain `bool` silently sent `false`.
 - An enum check must reject the empty string where the spec has no empty value: `responseCategories: [""]` passed locally and failed on the server.
 - Check a media type with `mime.ParseMediaType`, as the server does. A test for `contains "/"` accepted `text/`.
+- A response whose shape depends on a discriminator is decoded by it: `Job.result` follows `Job.kind`. A `create` job read as a score printed scores without text.
 
 Lessons from the 0.1.3 review, 2026-11-18.
 

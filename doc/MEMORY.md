@@ -9,8 +9,17 @@ Each MFR states the rule, the bug that prompted it and the date.
 - **MFR-1 (2026-11-18):** a field the spec makes required whenever its parent is present is a pointer. Bug: `generation.contentSeedingEnabled` as a plain `bool` sent `false` when the user gave no value. AGENTS.md Rule 13.
 - **MFR-2 (2026-11-18):** a wait that hits `--timeout` during an in-flight request returns the "still running" message, not `context deadline exceeded`. AGENTS.md Rule 14.
 - **MFR-3 (2026-11-18):** an upload never sends an absolute local path as the asset filename. Bug: `asset create /Users/<name>/x.pdf` stored the full path. AGENTS.md Rule 14.
+- **MFR-4 (2026-12-03):** a job's `result` is decoded by the job's `kind`. Bug: a `create` job was read as a score result and printed scores without text. AGENTS.md Rule 13.
+- **MFR-5 (2026-12-03):** validation that loops over several fields uses an ordered slice, never a map. Bug: the compliance date checks iterated over a map and reported errors in random order, which made the tests flaky.
 
 ## Session log
+
+### 2026-12-03
+
+- 0.2.0 on branch `feature/prod-api-gap`, one commit per phase of `MARTECH_UPD_DEC3.md`: phase 1 (asset bucket, path and visibility, `--pii-check`, credit headers, word attribution, brand options removed), phase 2 (`asset update`, `asset delete`, `asset bucket`), phase 3 (`compliance text`, `compliance creative`, `job` by kind) and phase 5 (`emotions list|detect|score`). Phase 4 (`create`) is open.
+- Every phase was verified against production (`https://api.persado.com/api`, account 1777) with a key file; paid runs were kept to one or two per command, and every asset and bucket created for the checks was deleted.
+- In zsh a variable that holds a command with arguments does not word-split; use a shell function for the repeated base command.
+- Coverage 95.7 %.
 
 ### 2026-11-18
 
