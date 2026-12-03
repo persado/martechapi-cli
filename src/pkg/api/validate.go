@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -191,17 +192,23 @@ func (r *OptimizeRequest) Validate() error {
 	c.channels(r.Channel, r.DisplayChannel)
 	c.account(r.Account)
 	c.touchpoints("variant", r.Channel, r.Variant)
-	if n := utf8.RuneCountInString(strings.TrimSpace(r.Context)); n > MaxContextLength {
+	c.guidance(r.Context, r.AlwaysUse, r.CharacterLimits, r.Generation)
+	return c.err()
+}
+
+// guidance checks the generation guidance that optimize and create share.
+func (c *checker) guidance(context string, alwaysUse []string, limits map[string]int, g *Generation) {
+	if n := utf8.RuneCountInString(strings.TrimSpace(context)); n > MaxContextLength {
 		c.add("context", "must be at most %d characters (got %d)", MaxContextLength, n)
 	}
-	if len(r.AlwaysUse) > MaxAlwaysUse {
-		c.add("alwaysUse", "must hold at most %d terms (got %d)", MaxAlwaysUse, len(r.AlwaysUse))
+	if len(alwaysUse) > MaxAlwaysUse {
+		c.add("alwaysUse", "must hold at most %d terms (got %d)", MaxAlwaysUse, len(alwaysUse))
 	}
-	for i, t := range r.AlwaysUse {
+	for i, t := range alwaysUse {
 		c.length(fmt.Sprintf("alwaysUse[%d]", i), t, 1, MaxAlwaysUseLength)
 	}
-	c.limits("characterLimits", r.CharacterLimits)
-	if g := r.Generation; g != nil {
+	c.limits("characterLimits", limits)
+	if g != nil {
 		if g.AssistantID != "" {
 			c.length("generation.assistantId", g.AssistantID, 1, 128)
 		}
@@ -209,6 +216,49 @@ func (r *OptimizeRequest) Validate() error {
 			c.add("generation.contentSeedingEnabled", "is required when generation is set; use true or false (--content-seeding)")
 		}
 	}
+}
+
+// Create limits.
+const (
+	MaxCreateVariants   = 15
+	MaxCreateOffer      = 2000
+	MaxCampaignIDLength = 128
+)
+
+// CreateScores are the scores a create run can return.
+var CreateScores = []string{"performance", "compliance"}
+
+// Validate checks r against the API's rules. The server requires account,
+// although the spec marks it optional.
+func (r *CreateRequest) Validate() error {
+	var c checker
+	if r.Channel == "" {
+		c.add("channel", "is required: one of %s", strings.Join(Channels, ", "))
+	}
+	c.channels(r.Channel, r.DisplayChannel)
+	c.account(r.Account)
+	c.length("brief.offer", r.Brief.Offer, 1, MaxCreateOffer)
+	if n := r.NumVariants; n != nil && (*n < 1 || *n > MaxCreateVariants) {
+		c.add("numVariants", "must be 1 to %d (got %d)", MaxCreateVariants, *n)
+	}
+	for i, s := range r.Scores {
+		if !slices.Contains(CreateScores, s) {
+			c.add(fmt.Sprintf("scores[%d]", i), "%q is not one of %s", s, strings.Join(CreateScores, ", "))
+		} else if slices.Index(r.Scores, s) != i {
+			c.add(fmt.Sprintf("scores[%d]", i), "%q is listed twice", s)
+		}
+	}
+	if id := r.CampaignID; id != "" {
+		switch {
+		case utf8.RuneCountInString(id) > MaxCampaignIDLength:
+			c.add("campaignId", "must be 1 to %d characters", MaxCampaignIDLength)
+		case strings.TrimSpace(id) != id:
+			c.add("campaignId", "must not start or end with a space")
+		case strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0:
+			c.add("campaignId", "must hold printable characters only")
+		}
+	}
+	c.guidance(r.Context, r.AlwaysUse, r.CharacterLimits, r.Generation)
 	return c.err()
 }
 

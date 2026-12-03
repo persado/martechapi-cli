@@ -41,9 +41,9 @@ func newJobCmd(g *globalFlags) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "job JOB_ID",
-		Short: "Read a job (score, optimize, compliance creative), waiting for it to finish",
-		Long: `Read a job by id (job_ followed by 32 hex digits): a score, optimize or
-compliance creative job. A create job prints its result with -o json only.
+		Short: "Read a job (score, optimize, create, compliance creative), waiting for it to finish",
+		Long: `Read a job by id (job_ followed by 32 hex digits): a score, optimize,
+create or compliance creative job.
 
 By default the command waits until the job has completed or failed, then prints
 the result. Use --no-wait to print the job as it is now. Jobs are kept for 24
@@ -100,7 +100,7 @@ func (r *jobRequest) Validate() error {
 
 func jobTemplate(r *jobRequest) string {
 	return template([]string{
-		"Read a job. id: job_ followed by 32 hex digits, as printed by score, optimize or compliance creative.",
+		"Read a job. id: job_ followed by 32 hex digits, as printed by score, optimize, create or compliance creative.",
 	}, object{{"id", r.ID}})
 }
 
@@ -198,8 +198,8 @@ func renderJob(w io.Writer, job *api.Job) error {
 	if job.Creative != nil {
 		return renderCreative(w, tw, job.Creative)
 	}
-	if job.Kind == api.JobKindCreate && job.Status == api.JobCompleted {
-		_, _ = fmt.Fprintln(tw, "Result\tprinted with -o json")
+	if job.Create != nil {
+		return renderCreate(w, tw, job.Create)
 	}
 	r := job.Result
 	if r == nil {

@@ -52,7 +52,7 @@ Every command that sends a request accepts --edit to fill it in a built-in edito
 	}
 	g.register(root)
 	root.AddCommand(newVersionCmd(), newServerVersionCmd(g), newCatalogueCmd(g),
-		newScoreCmd(g), newOptimizeCmd(g), newJobCmd(g), newPerformanceCmd(g), newUpliftCmd(g), newAssetCmd(g), newComplianceCmd(g), newEmotionsCmd(g))
+		newScoreCmd(g), newOptimizeCmd(g), newCreateCmd(g), newJobCmd(g), newPerformanceCmd(g), newUpliftCmd(g), newAssetCmd(g), newComplianceCmd(g), newEmotionsCmd(g))
 	return root
 }
 

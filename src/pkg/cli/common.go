@@ -201,6 +201,10 @@ var fieldFlags = []struct{ field, flag string }{
 	{"topK", "--top-k"},
 	{"threshold", "--threshold"},
 	{"version", "--version"},
+	{"brief.offer", "--offer"},
+	{"numVariants", "--variants"},
+	{"scores", "--score"},
+	{"campaignId", "--campaign-id"},
 }
 
 // withFlagHints names the flag after each field of a validation error, so a

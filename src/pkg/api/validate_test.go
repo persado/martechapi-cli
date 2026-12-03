@@ -222,6 +222,48 @@ func TestOptimizeRequestValidate(t *testing.T) {
 	}
 }
 
+func TestCreateRequestValidate(t *testing.T) {
+	ok := func() CreateRequest {
+		return CreateRequest{Channel: "PUSH_NOTIFICATION", Account: Account{Name: "Acme"}, Brief: CreateBrief{Offer: "0% APR"}}
+	}
+	n := func(v int) *int { return &v }
+	tests := []struct {
+		name string
+		edit func(*CreateRequest)
+		want []string
+	}{
+		{"minimal", func(*CreateRequest) {}, nil},
+		{"no channel", func(r *CreateRequest) { r.Channel = "" }, []string{"channel"}},
+		{"bad channel", func(r *CreateRequest) { r.Channel = "BOGUS" }, []string{"channel"}},
+		{"no account name", func(r *CreateRequest) { r.Account = Account{} }, []string{"account.name"}},
+		{"blank offer", func(r *CreateRequest) { r.Brief.Offer = "  " }, []string{"brief.offer"}},
+		{"offer 2000 runes", func(r *CreateRequest) { r.Brief.Offer = strings.Repeat("é", MaxCreateOffer) }, nil},
+		{"offer 2001 runes", func(r *CreateRequest) { r.Brief.Offer = strings.Repeat("a", MaxCreateOffer+1) }, []string{"brief.offer"}},
+		{"variants 1 and 15", func(r *CreateRequest) { r.NumVariants = n(15) }, nil},
+		{"variants 0", func(r *CreateRequest) { r.NumVariants = n(0) }, []string{"numVariants"}},
+		{"variants 16", func(r *CreateRequest) { r.NumVariants = n(16) }, []string{"numVariants"}},
+		{"both scores", func(r *CreateRequest) { r.Scores = []string{"performance", "compliance"} }, nil},
+		{"empty score", func(r *CreateRequest) { r.Scores = []string{""} }, []string{"scores[0]"}},
+		{"duplicate score", func(r *CreateRequest) { r.Scores = []string{"performance", "performance"} }, []string{"scores[1]"}},
+		{"campaign 128", func(r *CreateRequest) { r.CampaignID = strings.Repeat("c", MaxCampaignIDLength) }, nil},
+		{"campaign 129", func(r *CreateRequest) { r.CampaignID = strings.Repeat("c", MaxCampaignIDLength+1) }, []string{"campaignId"}},
+		{"campaign spaces", func(r *CreateRequest) { r.CampaignID = " q4" }, []string{"campaignId"}},
+		{"campaign control", func(r *CreateRequest) { r.CampaignID = "q\t4" }, []string{"campaignId"}},
+		{"guidance shared with optimize", func(r *CreateRequest) {
+			r.AlwaysUse = []string{""}
+			r.CharacterLimits = map[string]int{"body": 0}
+			r.Generation = &Generation{}
+		}, []string{"alwaysUse[0]", "characterLimits.body", "generation.contentSeedingEnabled"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := ok()
+			tc.edit(&r)
+			assertFields(t, r.Validate(), tc.want)
+		})
+	}
+}
+
 func TestUpliftRequestValidate(t *testing.T) {
 	ok := func() UpliftRequest {
 		return UpliftRequest{Account: Account{Name: "Acme"}, Variant: Touchpoints{"text": "Hi"}}

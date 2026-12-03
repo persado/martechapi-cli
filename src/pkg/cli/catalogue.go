@@ -96,6 +96,11 @@ func renderCatalogueSection(w io.Writer, cat *api.Catalogue, section string) err
 		_, _ = fmt.Fprintf(tw, "Max touchpoint length\t%s\n", dashIfZero(l.MaxTouchpointLength))
 		_, _ = fmt.Fprintf(tw, "Max score variants\t%s\n", dashIfZero(l.MaxScoreVariants))
 		_, _ = fmt.Fprintf(tw, "Max wait (seconds)\t%s\n", dashIfZero(l.MaxWaitSeconds))
+		if cl := l.Create; cl != nil {
+			_, _ = fmt.Fprintf(tw, "Create variants\t%d to %d (default %d)\n", cl.MinVariants, cl.MaxVariants, cl.DefaultVariants)
+			_, _ = fmt.Fprintf(tw, "Create brief characters\t%s\n", dashIfZero(cl.MaxBriefChars))
+			_, _ = fmt.Fprintf(tw, "Create campaign id characters\t%s\n", dashIfZero(cl.MaxCampaignIDChars))
+		}
 	}
 	return tw.Flush()
 }

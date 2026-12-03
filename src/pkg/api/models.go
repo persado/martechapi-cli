@@ -1,6 +1,11 @@
 package api
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
 
 // Account describes the brand the copy is for. It does not choose the billed
 // account; the API key does.
@@ -45,6 +50,80 @@ type Generation struct {
 	ContentSeedingEnabled *bool  `json:"contentSeedingEnabled"`
 }
 
+// CreateRequest is the body of POST /v1/create. Unlike optimize, channel has
+// no default and there is no piiCheck: the server always checks the brief.
+type CreateRequest struct {
+	Channel         string         `json:"channel"`
+	DisplayChannel  string         `json:"displayChannel,omitempty"`
+	Account         Account        `json:"account"`
+	Generation      *Generation    `json:"generation,omitempty"`
+	Brief           CreateBrief    `json:"brief"`
+	NumVariants     *int           `json:"numVariants,omitempty"`
+	Scores          []string       `json:"scores,omitempty"`
+	CampaignID      string         `json:"campaignId,omitempty"`
+	Context         string         `json:"context,omitempty"`
+	AlwaysUse       []string       `json:"alwaysUse,omitempty"`
+	CharacterLimits map[string]int `json:"characterLimits,omitempty"`
+}
+
+// CreateBrief is what a create run writes about.
+type CreateBrief struct {
+	Offer string `json:"offer"`
+}
+
+// CreateResult is the result of a create job.
+type CreateResult struct {
+	Complete             bool            `json:"complete"`
+	Brand                string          `json:"brand"`
+	Industry             *string         `json:"industry"`
+	Channel              string          `json:"channel"`
+	DisplayChannel       *string         `json:"displayChannel"`
+	ComplianceApplicable bool            `json:"complianceApplicable"`
+	CampaignID           string          `json:"campaignId"`
+	Notice               *Notice         `json:"notice"`
+	Variants             []CreateVariant `json:"variants"`
+}
+
+// CreateVariant is one generated variant. Performance and Compliance are
+// present only when the request listed them in scores.
+type CreateVariant struct {
+	VariantID   string             `json:"variantId"`
+	Rank        int                `json:"rank"`
+	Touchpoints OrderedTouchpoints `json:"touchpoints"`
+	Performance *int               `json:"performance"`
+	Compliance  *Compliance        `json:"compliance"`
+}
+
+// TouchpointText is one touchpoint key and its copy.
+type TouchpointText struct {
+	Key, Text string
+}
+
+// OrderedTouchpoints keeps the touchpoints in the order the server sent them,
+// which is the channel's declared order.
+type OrderedTouchpoints []TouchpointText
+
+// UnmarshalJSON decodes a JSON object of strings, keeping its key order.
+func (o *OrderedTouchpoints) UnmarshalJSON(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return errors.New("touchpoints: want a JSON object")
+	}
+	*o = nil
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		var text string
+		if err := dec.Decode(&text); err != nil {
+			return fmt.Errorf("touchpoints.%v: %w", t, err)
+		}
+		*o = append(*o, TouchpointText{Key: t.(string), Text: text})
+	}
+	return nil
+}
+
 // PerformanceRequest is the body of POST /v1/performance.
 type PerformanceRequest struct {
 	PIICheck       bool          `json:"piiCheck,omitempty"`
@@ -83,6 +162,8 @@ type Job struct {
 	Error     *JobError `json:"error"`
 	// Creative is the result of a compliance_creative job; Result is nil then.
 	Creative *ComplianceCreativeResult `json:"-"`
+	// Create is the result of a create job; Result is nil then.
+	Create *CreateResult `json:"-"`
 }
 
 // Job kinds whose result is not a Result.
@@ -92,7 +173,7 @@ const (
 )
 
 // UnmarshalJSON decodes result by kind: compliance_creative into Creative,
-// create not at all (its shape is printed with -o json), anything else into Result.
+// create into Create, anything else into Result.
 func (j *Job) UnmarshalJSON(b []byte) error {
 	type plain Job
 	var aux struct {
@@ -110,7 +191,7 @@ func (j *Job) UnmarshalJSON(b []byte) error {
 	case JobKindCompliance:
 		return json.Unmarshal(aux.Result, &j.Creative)
 	case JobKindCreate:
-		return nil
+		return json.Unmarshal(aux.Result, &j.Create)
 	}
 	return json.Unmarshal(aux.Result, &j.Result)
 }
@@ -246,6 +327,14 @@ type Catalogue struct {
 		MaxTouchpointLength int `json:"maxTouchpointLength"`
 		MaxScoreVariants    int `json:"maxScoreVariants"`
 		MaxWaitSeconds      int `json:"maxWaitSeconds"`
+		// Create is present only where creation from a brief is switched on.
+		Create *struct {
+			MinVariants        int `json:"minVariants"`
+			MaxVariants        int `json:"maxVariants"`
+			DefaultVariants    int `json:"defaultVariants"`
+			MaxBriefChars      int `json:"maxBriefChars"`
+			MaxCampaignIDChars int `json:"maxCampaignIdChars"`
+		} `json:"create"`
 	} `json:"limits"`
 }
 

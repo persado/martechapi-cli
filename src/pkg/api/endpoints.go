@@ -68,6 +68,11 @@ func (c *Client) Optimize(ctx context.Context, r *OptimizeRequest, wait int) (*R
 	return call[Job](ctx, c, http.MethodPost, "/v1/optimize", waitQuery(wait), r, false)
 }
 
+// Create starts a create run, which writes variants from a brief.
+func (c *Client) Create(ctx context.Context, r *CreateRequest, wait int) (*Response[Job], error) {
+	return call[Job](ctx, c, http.MethodPost, "/v1/create", waitQuery(wait), r, false)
+}
+
 // Performance predicts the performance of 1 to 10 variants.
 func (c *Client) Performance(ctx context.Context, r *PerformanceRequest) (*Response[PerformanceResponse], error) {
 	return call[PerformanceResponse](ctx, c, http.MethodPost, "/v1/performance", nil, r, false)

@@ -176,7 +176,8 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 | `catalogue` | Lists channels, display channels, industries and limits. `--section` prints one section. | `persadomapicli catalogue --section channels` |
 | `score` | Scores 1 to 4 variants for predicted performance and compliance risk. | `persadomapicli score -a "Acme Bank" -v "Your card is waiting" -v "Apply in minutes"` |
 | `optimize` | Generates scored, ranked alternatives for one variant. | `persadomapicli optimize -a "Acme Bank" -v "Your card is waiting" --context "0% intro APR for 15 months"` |
-| `job JOB_ID` | Reads a score, optimize or compliance creative job and waits for it to finish. Jobs are kept for 24 hours. | `persadomapicli job job_0123456789abcdef0123456789abcdef` |
+| `create` | Writes new variants for a channel from a brief, ranked best first. | `persadomapicli create -a "Acme Bank" -c PUSH_NOTIFICATION --offer "0% intro APR for 15 months" --score performance` |
+| `job JOB_ID` | Reads a score, optimize, create or compliance creative job and waits for it to finish. Jobs are kept for 24 hours. | `persadomapicli job job_0123456789abcdef0123456789abcdef` |
 | `performance` | Predicts the performance of 1 to 10 variants. | `persadomapicli performance -a "Acme Bank" -v "Your card is waiting"` |
 | `uplift` | Projects the optimization potential and uplift of one variant. | `persadomapicli uplift -a "Acme Bank" -v "Apply today" --category click` |
 | `asset create FILE...` | Uploads files as assets (alias `asset upload`). Expiry 1 to 90 days, default 30. `--bucket`, `--path`, `--folder`, `--visibility`. | `persadomapicli asset create brief.pdf --expires-in-days 7 --attr campaign=spring` |
@@ -197,7 +198,7 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 
 ### Jobs
 
-`score`, `optimize` and `compliance creative` run as jobs. By default the request asks the API to hold the connection for up to 50 seconds. If the job is still running after that, the command polls it every 2 seconds, and prints the result when it completes. `--async` prints the job id as soon as the API accepts the request, and `persadomapicli job JOB_ID` reads it later. `--timeout` (default 15 minutes) bounds the wait; when it passes, the command exits with an error that names the job so that you can read it later. `job --no-wait` prints the job as it is now.
+`score`, `optimize`, `create` and `compliance creative` run as jobs. By default the request asks the API to hold the connection for up to 50 seconds. If the job is still running after that, the command polls it every 2 seconds, and prints the result when it completes. `--async` prints the job id as soon as the API accepts the request, and `persadomapicli job JOB_ID` reads it later. `--timeout` (default 15 minutes) bounds the wait; when it passes, the command exits with an error that names the job so that you can read it later. `job --no-wait` prints the job as it is now.
 
 ### Requests from a file, from stdin or from the editor
 

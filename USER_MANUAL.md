@@ -18,15 +18,16 @@ Installation is described in the [README](README.md#quickstart).
 4. [Score copy](#4-score-copy)
 5. [Run a job in the background and read it later](#5-run-a-job-in-the-background-and-read-it-later)
 6. [Generate alternatives with optimize](#6-generate-alternatives-with-optimize)
-7. [Predict performance](#7-predict-performance)
-8. [Project uplift](#8-project-uplift)
-9. [Fill a request in the built-in editor](#9-fill-a-request-in-the-built-in-editor)
-10. [Upload, list, download and delete assets](#10-upload-list-download-and-delete-assets)
-11. [Check compliance](#11-check-compliance)
-12. [Detect and score emotions](#12-detect-and-score-emotions)
-13. [Get JSON for scripts](#13-get-json-for-scripts)
-14. [Read errors and exit codes](#14-read-errors-and-exit-codes)
-15. [Command reference](#15-command-reference)
+7. [Write new copy from a brief](#7-write-new-copy-from-a-brief)
+8. [Predict performance](#8-predict-performance)
+9. [Project uplift](#9-project-uplift)
+10. [Fill a request in the built-in editor](#10-fill-a-request-in-the-built-in-editor)
+11. [Upload, list, download and delete assets](#11-upload-list-download-and-delete-assets)
+12. [Check compliance](#12-check-compliance)
+13. [Detect and score emotions](#13-detect-and-score-emotions)
+14. [Get JSON for scripts](#14-get-json-for-scripts)
+15. [Read errors and exit codes](#15-read-errors-and-exit-codes)
+16. [Command reference](#16-command-reference)
 
 ## 1. Set up the key and the region
 
@@ -99,9 +100,9 @@ A score runs as a job. The command asks the API to hold the connection for up to
 
 ## 5. Run a job in the background and read it later
 
-**Goal:** start a score, optimize or compliance creative job without waiting, then fetch its result.
+**Goal:** start a score, optimize, create or compliance creative job without waiting, then fetch its result.
 
-1. Add `--async` to `score`, `optimize` or `compliance creative`. The command prints the job as soon as the API accepts it.
+1. Add `--async` to `score`, `optimize`, `create` or `compliance creative`. The command prints the job as soon as the API accepts it.
 2. Note the job id (`job_` followed by 32 hex digits).
 3. Run `persadomapicli job JOB_ID`. It waits for the job to finish; `--no-wait` prints the job as it is now.
 
@@ -128,7 +129,22 @@ persadomapicli optimize -a "Acme Bank" --industry FINANCIAL_SERVICES \
 
 **Expected result:** the original with its scores, then the alternatives ranked best first. Optimize takes longer than score, typically a few minutes, and prints a dot per poll while it waits. When no alternative beats the original by enough, the API returns none and the Notice line says why (`performance_floor`).
 
-## 7. Predict performance
+## 7. Write new copy from a brief
+
+**Goal:** get new variants for a channel when there is no original to optimize.
+
+1. Name the brand with `-a`, the channel with `-c` (required, no default), and the offer with `--offer` or `--offer-file`.
+2. Optionally set `--variants` (1 to 15, default 5), `--score performance` and `--score compliance` (no score is returned otherwise), `--campaign-id`, `--context`, `--always-use` and `--char-limit KEY=N`.
+
+```sh
+persadomapicli create -a "Acme Bank" --industry FINANCIAL_SERVICES -c PUSH_NOTIFICATION \
+  --offer "Earn 3% cash back on groceries for the first year. No annual fee." \
+  --variants 3 --score performance --score compliance
+```
+
+**Expected result:** the job summary, then the variants ranked best first, one column per touchpoint of the channel in the channel's order. Variants that break a limit or a required term, or whose compliance risk is high, are discarded, so fewer can return: the Notice line then says `below_target`, or `no_variants` when none is left. A run costs 5 credits; the offer shown in `create --help` runs a free sample.
+
+## 8. Predict performance
 
 **Goal:** compare 1 to 10 variants by predicted performance, without starting a job.
 
@@ -143,7 +159,7 @@ persadomapicli performance -a "Acme Bank" \
 
 **Expected result:** the model, resolved language and locale source, then one row per variant with its predicted performance in percent, to two decimals. The answer is immediate.
 
-## 8. Project uplift
+## 9. Project uplift
 
 **Goal:** see how far one variant is from its optimization potential, and the uplift per response category.
 
@@ -158,7 +174,7 @@ persadomapicli uplift -a "Acme Bank" -v "Apply in minutes and get 0% intro APR"
 
 **Expected result:** the current performance and the potential, then a row per category. Each row gives the variant against today's industry average, the projected optimized result against the industry, and the total uplift, in percent.
 
-## 9. Fill a request in the built-in editor
+## 10. Fill a request in the built-in editor
 
 **Goal:** write or correct a request as JSON in the terminal, with the allowed values in view.
 
@@ -199,7 +215,7 @@ After Ctrl+S the editor closes and the command runs:
 
 **Expected result:** the same output as the command without `--edit`. Esc ends the command with `error: edit canceled` and exit code 1, and nothing is sent.
 
-## 10. Upload, list, download and delete assets
+## 11. Upload, list, download and delete assets
 
 **Goal:** store files with the API for later runs, and get them back.
 
@@ -255,7 +271,7 @@ An absolute path, or one containing `..`, is stored as its base name only, so yo
 1. `persadomapicli asset bucket list` prints the buckets and, on stderr, how many of your own buckets exist out of the maximum.
 2. `asset bucket create NAME [--key KEY]`, `asset bucket rename KEY NAME` and `asset bucket delete KEY` manage your own buckets. System buckets cannot be renamed or deleted, and a bucket that still holds assets cannot be deleted; the error names the next step.
 
-## 11. Check compliance
+## 12. Check compliance
 
 **Goal:** find the advertising-rule risks of a text or of a creative (image or PDF) before it goes out.
 
@@ -280,7 +296,7 @@ persadomapicli compliance text -a "Acme Bank" --country US --industry FINANCIAL_
 
 The asset id `sample-creative` and the texts shown in `compliance text --help` run free samples.
 
-## 12. Detect and score emotions
+## 13. Detect and score emotions
 
 **Goal:** see which emotions a text evokes, and how messages score against an industry and channel benchmark.
 
@@ -290,7 +306,7 @@ The asset id `sample-creative` and the texts shown in `compliance text --help` r
 
 **Expected result:** detect prints one row per emotion with its family, confidence, lift, win rate and benchmark. Score prints one row per message with its emotion score, win-rate score, coverage, benchmark and top emotion. A channel or industry without a benchmark (ADWORD, DIRECT_MAIL, EDUCATION) prints `-` for the scores and a `no_benchmark` notice. Detect and score cost one run unit each; the texts shown in their `--help` run free samples.
 
-## 13. Get JSON for scripts
+## 14. Get JSON for scripts
 
 **Goal:** feed the API's answer to another program.
 
@@ -306,7 +322,7 @@ The asset id `sample-creative` and the texts shown in `compliance text --help` r
 
 **Expected result:** valid JSON on stdout, exactly as the API returned it.
 
-## 14. Read errors and exit codes
+## 15. Read errors and exit codes
 
 **Goal:** recognize what went wrong and what to do next.
 
@@ -321,7 +337,7 @@ Every request is validated locally before it is sent. The error names the field,
 
 The tool resends a request up to 3 times when the API answers `429 rate_limited` or `503`, waiting for the server's `Retry-After`, at most 30 seconds each time. A job wait that reaches `--timeout` ends with the job id and the command to read it later.
 
-## 15. Command reference
+## 16. Command reference
 
 | Command | Purpose | Main flags |
 |---|---|---|
@@ -330,6 +346,7 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 | `catalogue` | Channels, display channels, industries and limits | `--section` |
 | `score` | Score 1 to 4 variants (job) | `-a`, `-v`, `-c`, `--industry`, `--async`, `--timeout` |
 | `optimize` | Scored, ranked alternatives for one variant (job) | `-a`, `-v`, `--context`, `--always-use`, `--char-limit`, `--async` |
+| `create` | New variants for a channel from a brief (job) | `-a`, `-c`, `--offer`, `--offer-file`, `--variants`, `--score`, `--campaign-id`, `--async` |
 | `job JOB_ID` | Read a job, waiting for it to finish | `--no-wait`, `--timeout` |
 | `performance` | Predicted performance of 1 to 10 variants | `-a`, `-v` |
 | `uplift` | Potential and uplift of one variant | `-a`, `-v`, `--category` |

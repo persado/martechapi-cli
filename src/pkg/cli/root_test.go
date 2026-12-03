@@ -141,7 +141,7 @@ func TestRootHelpListsEveryCommand(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	for _, name := range []string{"version", "server-version", "catalogue", "score", "optimize", "job", "performance", "uplift", "asset", "compliance", "emotions"} {
+	for _, name := range []string{"version", "server-version", "catalogue", "score", "optimize", "create", "job", "performance", "uplift", "asset", "compliance", "emotions"} {
 		if !strings.Contains(stdout, name) {
 			t.Errorf("help does not list %q:\n%s", name, stdout)
 		}
@@ -170,7 +170,7 @@ func TestRootGlobalFlags(t *testing.T) {
 }
 
 func TestRootCommandsMarkedAsAPI(t *testing.T) {
-	apiCmds := map[string]bool{"server-version": true, "catalogue": true, "score": true, "optimize": true, "job": true, "performance": true, "uplift": true, "asset": true, "compliance": true, "emotions": true}
+	apiCmds := map[string]bool{"server-version": true, "catalogue": true, "score": true, "optimize": true, "create": true, "job": true, "performance": true, "uplift": true, "asset": true, "compliance": true, "emotions": true}
 	for _, sub := range newRootCmd().Commands() {
 		name := sub.Name()
 		if name == "help" || name == "completion" {

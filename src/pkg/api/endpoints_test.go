@@ -89,6 +89,17 @@ func TestJSONEndpoints(t *testing.T) {
 			},
 		},
 		{
+			name: "create", reply: `{"id":"j3"}`, method: "POST", path: "/v1/create", query: url.Values{"wait": {"50"}},
+			body: `{"channel":"SMS_EMS","account":{"name":"A"},"brief":{"offer":"o"}}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Create(ctx, &CreateRequest{Channel: "SMS_EMS", Account: Account{Name: "A"}, Brief: CreateBrief{Offer: "o"}}, 50)
+				if err != nil {
+					return 0, nil, err
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
 			name: "optimize no wait", reply: `{}`, method: "POST", path: "/v1/optimize",
 			body: `{"account":{"name":"A"},"variant":{"text":"x"}}`,
 			call: func(c *Client) (int, json.RawMessage, error) {

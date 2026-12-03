@@ -13,7 +13,7 @@
 | `src/cmd/persadomapicli/main.go` | Entry point. Calls `cli.Run` with `os.Args[1:]`, stdout and stderr, then exits with the returned code. |
 | `src/pkg/cli/root.go` | Root cobra command and `Run`. `Run` prints a returned error as `error: <message>` on stderr and returns exit code 1. The root's `PersistentPreRunE` validates `--output` and prints the API banner for commands annotated `annotationAPI`. |
 | `src/pkg/cli/common.go` | Persistent flags (`globalFlags`), `client()` (key and base URL resolution), `apiCommand`, `runEditor`, `finalize` (validation or the edit loop), `loadFile` (strict JSON), ordered-JSON templates, `accountFlags`, `complianceFlags`, `emotionFlags`, variant parsing, `printCredits` and the helpers more than one command uses. |
-| `src/pkg/cli/score.go`, `optimize.go`, `performance.go`, `uplift.go` | The request commands. Each builds the request from `--file`, then flags, calls `finalize`, calls the client and prints text or raw JSON. `score.go` is the pattern the others follow. |
+| `src/pkg/cli/score.go`, `optimize.go`, `create.go`, `performance.go`, `uplift.go` | The request commands. Each builds the request from `--file`, then flags, calls `finalize`, calls the client and prints text or raw JSON. `score.go` is the pattern the others follow. |
 | `src/pkg/cli/job.go` | `job` command, `waitFlags` (`--async`, `--timeout`), `startJob` (start, credits, wait), `waitJob` (polling) and the job renderers. A failed job returns `errJobFailed`. |
 | `src/pkg/cli/catalogue.go`, `server_version.go` | Read-only commands without a request body. |
 | `src/pkg/cli/asset.go` | `asset` parent command. |
@@ -24,7 +24,7 @@
 | `src/pkg/cli/version.go` | `version` command. |
 | `src/pkg/api/client.go` | `Client.Do`: bearer authentication, `Accept-Language`, retries, and `*api.Error` for non-2xx responses. |
 | `src/pkg/api/endpoints.go` | One method per operation, returning `*Response[T]` with the HTTP status, the raw JSON and the decoded value. |
-| `src/pkg/api/models.go`, `validate.go` | Request and response types. `Validate()` on each request returns an `api.ValidationError`, a list of field and reason pairs. `Job.UnmarshalJSON` decodes `result` by `kind`: `compliance_creative` into `Job.Creative`, `create` not at all (printed with `-o json`), any other kind into `Job.Result`. |
+| `src/pkg/api/models.go`, `validate.go` | Request and response types. `Validate()` on each request returns an `api.ValidationError`, a list of field and reason pairs. `Job.UnmarshalJSON` decodes `result` by `kind`: `compliance_creative` into `Job.Creative`, `create` into `Job.Create`, any other kind into `Job.Result`. A create variant's touchpoints decode into `api.OrderedTouchpoints`, which keeps the channel's order for the table columns. |
 | `src/pkg/editor/editor.go` | `Edit`, the full-screen editor behind `--edit`, built on Bubble Tea v2, and `StripComments`. |
 | `src/pkg/version/version.go` | `const Version` (Rule 8), `const Product`, the `Commit` and `BuildTime` stamps, and the `String` (full), `Short` and `Banner` formats. |
 | `src/pkg/update/update.go` | `Latest` (latest release tag from GitHub), `Newer` (SemVer comparison) and the install one-liners. |
@@ -41,7 +41,7 @@ Developer-key endpoints (`/v1/devkeys/*`) are not part of the tool.
 2. `finalize` calls `Validate()`. With `--edit` it opens the editor instead and repeats the validation on each save. No network call happens before the request is valid.
 3. `globalFlags.client` resolves the key from `--api-key`, then `--api-key-file`, then `PERSADO_API_KEY`, and the base URL from `--base-url`, then `PERSADO_API_URL`, then `https://api.persado.com/api`.
 4. `Client.Do` sends the request. On `429 rate_limited` or `503` it resends up to 3 times, waiting for `Retry-After` or the body's `retryAfterSeconds`, otherwise 1, 2 and 4 seconds, capped at 30 seconds. `429 quota_exhausted` and other statuses are not retried.
-5. `score`, `optimize` and `compliance creative` return a job. Unless `--async` is set, the request carries `wait=50` and the API holds the connection for up to 50 seconds. If the job is still running, `waitJob` reads it every 2 seconds until it finishes or `--timeout` (default 15 minutes) passes.
+5. `score`, `optimize`, `create` and `compliance creative` return a job. Unless `--async` is set, the request carries `wait=50` and the API holds the connection for up to 50 seconds. If the job is still running, `waitJob` reads it every 2 seconds until it finishes or `--timeout` (default 15 minutes) passes.
 6. Output goes to stdout as a table, or as the server's raw JSON with `-o json`. The banner, job progress and errors go to stderr.
 
 ## Editor

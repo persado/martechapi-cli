@@ -550,8 +550,10 @@ func TestRenderJob(t *testing.T) {
 		},
 		{
 			name: "create",
-			job:  &api.Job{ID: "j", Kind: api.JobKindCreate, Status: api.JobCompleted},
-			want: []string{"Result   printed with -o json"},
+			job: &api.Job{ID: "j", Kind: api.JobKindCreate, Status: api.JobCompleted,
+				Create: &api.CreateResult{Complete: true, Brand: "Acme", ComplianceApplicable: true, Variants: []api.CreateVariant{{Rank: 1, Touchpoints: api.OrderedTouchpoints{{Key: "text", Text: "t"}}}}}},
+			want: []string{"Job       j", "Brand     Acme", "Rank  Performance  Compliance  Text"},
+			not:  []string{"Variants  none"},
 		},
 		{
 			name: "compliance risk preferred over state",
