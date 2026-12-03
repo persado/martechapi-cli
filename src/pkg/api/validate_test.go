@@ -778,3 +778,64 @@ func TestComplianceCreativeRequestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestEmotionsRequestValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		r       EmotionsRequest
+		wantErr string
+	}{
+		{"text", EmotionsRequest{Text: "hi"}, ""},
+		{"full", EmotionsRequest{Text: "hi", TopK: 15, Threshold: 1, Industry: "FINANCIAL_SERVICES", Channel: "SMS_EMS", Version: "v2", PIICheck: true}, ""},
+		{"blank", EmotionsRequest{Text: "  "}, "text: is required"},
+		{"long", EmotionsRequest{Text: strings.Repeat("a", 2001)}, "at most 2000"},
+		{"topK", EmotionsRequest{Text: "hi", TopK: 16}, "topK"},
+		{"negative topK", EmotionsRequest{Text: "hi", TopK: -1}, "topK"},
+		{"threshold", EmotionsRequest{Text: "hi", Threshold: 1.5}, "threshold"},
+		{"industry alone", EmotionsRequest{Text: "hi", Industry: "FINANCIAL_SERVICES"}, "together"},
+		{"channel alone", EmotionsRequest{Text: "hi", Channel: "SMS_EMS"}, "together"},
+		{"bad channel", EmotionsRequest{Text: "hi", Industry: "FINANCIAL_SERVICES", Channel: "FAX"}, "channel"},
+		{"bad version", EmotionsRequest{Text: "hi", Version: "v3"}, "version"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.r.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestEmotionScoreRequestValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		r       EmotionScoreRequest
+		wantErr string
+	}{
+		{"ok", EmotionScoreRequest{Messages: []string{"a", "b"}, Industry: "FINANCIAL_SERVICES", Channel: "EMAIL_SUBJECT", Version: "v1"}, ""},
+		{"no messages", EmotionScoreRequest{Industry: "FINANCIAL_SERVICES", Channel: "EMAIL_SUBJECT"}, "1 to 10 messages, got 0"},
+		{"too many", EmotionScoreRequest{Messages: slices.Repeat([]string{"a"}, 11), Industry: "FINANCIAL_SERVICES", Channel: "EMAIL_SUBJECT"}, "got 11"},
+		{"blank message", EmotionScoreRequest{Messages: []string{"a", " "}, Industry: "FINANCIAL_SERVICES", Channel: "EMAIL_SUBJECT"}, "messages[1]: is required"},
+		{"no industry", EmotionScoreRequest{Messages: []string{"a"}, Channel: "EMAIL_SUBJECT"}, "industry: is required"},
+		{"no channel", EmotionScoreRequest{Messages: []string{"a"}, Industry: "FINANCIAL_SERVICES"}, "channel: is required"},
+		{"bad industry", EmotionScoreRequest{Messages: []string{"a"}, Industry: "BANKS", Channel: "EMAIL_SUBJECT"}, `"BANKS" is not one of`},
+		{"bad version", EmotionScoreRequest{Messages: []string{"a"}, Industry: "FINANCIAL_SERVICES", Channel: "EMAIL_SUBJECT", Version: "V1"}, "version"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.r.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

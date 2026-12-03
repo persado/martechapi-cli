@@ -314,6 +314,47 @@ func TestJSONEndpoints(t *testing.T) {
 				return r.Status, r.Raw, nil
 			},
 		},
+		{
+			name: "emotion taxonomy", reply: `{"families":[{"key":"a","name":"A","description":"d","emotions":["x"]}],"emotions":[]}`, method: "GET", path: "/v1/emotions",
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.EmotionTaxonomy(ctx)
+				if err != nil {
+					return 0, nil, err
+				}
+				if len(r.Value.Families) != 1 {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "emotions", reply: `{"version":"v1","emotions":[{"emotion":"curiosity","confidence":0.5}]}`, method: "POST", path: "/v1/emotions",
+			body: `{"text":"hi","topK":3}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Emotions(ctx, &EmotionsRequest{Text: "hi", TopK: 3})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Emotions[0].Emotion != "curiosity" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "emotion score", reply: `{"results":[{"text":"a","emotionScore":null}]}`, method: "POST", path: "/v1/emotions/score",
+			body: `{"messages":["a"],"industry":"EDUCATION","channel":"SMS_EMS"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.EmotionScore(ctx, &EmotionScoreRequest{Messages: []string{"a"}, Industry: "EDUCATION", Channel: "SMS_EMS"})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Results[0].EmotionScore != nil {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

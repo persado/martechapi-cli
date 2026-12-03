@@ -206,3 +206,18 @@ func (c *Client) Compliance(ctx context.Context, r *ComplianceRequest) (*Respons
 func (c *Client) ComplianceCreative(ctx context.Context, r *ComplianceCreativeRequest, wait int) (*Response[Job], error) {
 	return call[Job](ctx, c, http.MethodPost, "/v1/compliance/creative", waitQuery(wait), r, false)
 }
+
+// EmotionTaxonomy lists the emotions and their families.
+func (c *Client) EmotionTaxonomy(ctx context.Context) (*Response[EmotionTaxonomy], error) {
+	return call[EmotionTaxonomy](ctx, c, http.MethodGet, "/v1/emotions", nil, nil, false)
+}
+
+// Emotions detects the emotions of one text.
+func (c *Client) Emotions(ctx context.Context, r *EmotionsRequest) (*Response[EmotionsResponse], error) {
+	return call[EmotionsResponse](ctx, c, http.MethodPost, "/v1/emotions", nil, r, false)
+}
+
+// EmotionScore scores messages by the emotion benchmark of an industry and channel.
+func (c *Client) EmotionScore(ctx context.Context, r *EmotionScoreRequest) (*Response[EmotionScoreResponse], error) {
+	return call[EmotionScoreResponse](ctx, c, http.MethodPost, "/v1/emotions/score", nil, r, false)
+}

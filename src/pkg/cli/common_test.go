@@ -688,3 +688,10 @@ func TestComplianceHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestNum(t *testing.T) {
+	v := -0.0607
+	if num(nil) != "-" || num(&v) != "-0.0607" {
+		t.Errorf("num: %q %q", num(nil), num(&v))
+	}
+}

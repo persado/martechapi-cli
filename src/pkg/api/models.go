@@ -492,3 +492,87 @@ type ComplianceCreativeResult struct {
 	Reminders              []ComplianceReminder    `json:"reminders"`
 	Notice                 *Notice                 `json:"notice"`
 }
+
+// EmotionsRequest is the body of POST /v1/emotions. Zero TopK and Threshold
+// use the server defaults (5 and 0).
+type EmotionsRequest struct {
+	Text      string  `json:"text"`
+	TopK      int     `json:"topK,omitempty"`
+	Threshold float64 `json:"threshold,omitempty"`
+	Industry  string  `json:"industry,omitempty"`
+	Channel   string  `json:"channel,omitempty"`
+	Version   string  `json:"version,omitempty"`
+	PIICheck  bool    `json:"piiCheck,omitempty"`
+}
+
+// EmotionItem is one detected emotion. The performance fields are nil without
+// industry and channel, or when the pair has no benchmark row.
+type EmotionItem struct {
+	Emotion         string   `json:"emotion"`
+	Family          *string  `json:"family"`
+	Confidence      float64  `json:"confidence"`
+	Description     string   `json:"description"`
+	PerformanceLift *float64 `json:"performanceLift"`
+	WinRate         *float64 `json:"winRate"`
+	Benchmark       *string  `json:"benchmark"`
+}
+
+// EmotionsResponse is the answer of POST /v1/emotions.
+type EmotionsResponse struct {
+	Version  string        `json:"version"`
+	Emotions []EmotionItem `json:"emotions"`
+	Notice   *Notice       `json:"notice"`
+}
+
+// EmotionFamily is one family of the emotion taxonomy.
+type EmotionFamily struct {
+	Key         string   `json:"key"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Emotions    []string `json:"emotions"`
+}
+
+// EmotionDefinition is one emotion of the taxonomy.
+type EmotionDefinition struct {
+	Emotion          string   `json:"emotion"`
+	Family           string   `json:"family"`
+	Definition       string   `json:"definition"`
+	Cues             []string `json:"cues"`
+	PerformanceNotes []string `json:"performanceNotes"`
+}
+
+// EmotionTaxonomy is the answer of GET /v1/emotions.
+type EmotionTaxonomy struct {
+	Families []EmotionFamily     `json:"families"`
+	Emotions []EmotionDefinition `json:"emotions"`
+}
+
+// EmotionScoreRequest is the body of POST /v1/emotions/score.
+type EmotionScoreRequest struct {
+	Messages []string `json:"messages"`
+	Industry string   `json:"industry"`
+	Channel  string   `json:"channel"`
+	Version  string   `json:"version,omitempty"`
+	PIICheck bool     `json:"piiCheck,omitempty"`
+}
+
+// EmotionScoreItem scores one message; the scores are nil when none of its
+// emotions has a benchmark row.
+type EmotionScoreItem struct {
+	Text         string   `json:"text"`
+	EmotionScore *float64 `json:"emotionScore"`
+	WinRateScore *float64 `json:"winRateScore"`
+	Coverage     float64  `json:"coverage"`
+	Benchmark    *string  `json:"benchmark"`
+	TopEmotion   string   `json:"topEmotion"`
+	Confidence   float64  `json:"confidence"`
+}
+
+// EmotionScoreResponse is the answer of POST /v1/emotions/score.
+type EmotionScoreResponse struct {
+	Industry string             `json:"industry"`
+	Channel  string             `json:"channel"`
+	Version  string             `json:"version"`
+	Results  []EmotionScoreItem `json:"results"`
+	Notice   *Notice            `json:"notice"`
+}

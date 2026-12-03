@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -194,6 +195,12 @@ var fieldFlags = []struct{ field, flag string }{
 	{"products", "--product"},
 	{"disclosures", "--disclosure"},
 	{"minReportedTier", "--min-tier"},
+	{"industry", "--industry"},
+	{"text", "--text/-t"},
+	{"messages", "--message/-m"},
+	{"topK", "--top-k"},
+	{"threshold", "--threshold"},
+	{"version", "--version"},
 }
 
 // withFlagHints names the flag after each field of a validation error, so a
@@ -565,4 +572,34 @@ func renderReminders(w io.Writer, rs []api.ComplianceReminder) error {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\n", r.DisplayName, oneLine(r.Message))
 	}
 	return tw.Flush()
+}
+
+// num prints a number at the precision the API returned it, or "-" for nil.
+func num(p *float64) string {
+	if p == nil {
+		return "-"
+	}
+	return strconv.FormatFloat(*p, 'f', -1, 64)
+}
+
+// emotionFlags registers --industry, --channel and --version on an emotions command.
+func emotionFlags(cmd *cobra.Command, industry, channel, version *string, industryNote, channelNote string) {
+	f := cmd.Flags()
+	f.StringVar(industry, "industry", "", "industry "+industryNote+": "+strings.Join(api.Industries, ", "))
+	f.StringVarP(channel, "channel", "c", "", "channel "+channelNote+": "+strings.Join(api.Channels, ", "))
+	f.StringVar(version, "version", "", "classifier version: "+strings.Join(api.EmotionVersions, ", ")+" (default v1)")
+}
+
+// applyEmotionFlags copies the emotion flags the user set onto the request fields.
+func applyEmotionFlags(cmd *cobra.Command, industry, channel, version *string, fi, fc, fv string) {
+	f := cmd.Flags()
+	if f.Changed("industry") {
+		*industry = strings.ToUpper(fi)
+	}
+	if f.Changed("channel") {
+		*channel = strings.ToUpper(fc)
+	}
+	if f.Changed("version") {
+		*version = strings.ToLower(fv)
+	}
 }

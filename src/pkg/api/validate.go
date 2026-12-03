@@ -513,3 +513,64 @@ func (c *checker) complianceCommon(commType string, products []string, ds []Comp
 		}
 	}
 }
+
+// Emotion limits and the classifier versions.
+const (
+	MaxEmotionText     = 2000
+	MaxEmotionTopK     = 15
+	MaxEmotionMessages = 10
+)
+
+// EmotionVersions are the values of an emotions request's version.
+var EmotionVersions = []string{"v1", "v2"}
+
+// Validate checks an emotion detection request.
+func (r *EmotionsRequest) Validate() error {
+	var c checker
+	c.emotionText("text", r.Text)
+	if r.TopK != 0 && (r.TopK < 1 || r.TopK > MaxEmotionTopK) {
+		c.add("topK", "must be 1 to %d (0 uses the server default, 5), got %d", MaxEmotionTopK, r.TopK)
+	}
+	if r.Threshold < 0 || r.Threshold > 1 {
+		c.add("threshold", "must be 0 to 1, got %g", r.Threshold)
+	}
+	if (r.Industry == "") != (r.Channel == "") {
+		c.add("industry", "send industry and channel together, or neither")
+	}
+	c.oneOf("industry", r.Industry, Industries)
+	c.oneOf("channel", r.Channel, Channels)
+	c.oneOf("version", r.Version, EmotionVersions)
+	return c.err()
+}
+
+// Validate checks an emotion score request.
+func (r *EmotionScoreRequest) Validate() error {
+	var c checker
+	if n := len(r.Messages); n < 1 || n > MaxEmotionMessages {
+		c.add("messages", "must hold 1 to %d messages, got %d", MaxEmotionMessages, n)
+	}
+	for i, m := range r.Messages {
+		c.emotionText(fmt.Sprintf("messages[%d]", i), m)
+	}
+	if r.Industry == "" {
+		c.add("industry", "is required: one of %s", strings.Join(Industries, ", "))
+	}
+	if r.Channel == "" {
+		c.add("channel", "is required: one of %s", strings.Join(Channels, ", "))
+	}
+	c.oneOf("industry", r.Industry, Industries)
+	c.oneOf("channel", r.Channel, Channels)
+	c.oneOf("version", r.Version, EmotionVersions)
+	return c.err()
+}
+
+// emotionText checks a text of 1 to 2000 characters that is not blank.
+func (c *checker) emotionText(field, s string) {
+	n := utf8.RuneCountInString(s)
+	switch {
+	case strings.TrimSpace(s) == "":
+		c.add(field, "is required and must not be blank")
+	case n > MaxEmotionText:
+		c.add(field, "must be at most %d characters (got %d)", MaxEmotionText, n)
+	}
+}

@@ -12,7 +12,7 @@
 |---|---|
 | `src/cmd/persadomapicli/main.go` | Entry point. Calls `cli.Run` with `os.Args[1:]`, stdout and stderr, then exits with the returned code. |
 | `src/pkg/cli/root.go` | Root cobra command and `Run`. `Run` prints a returned error as `error: <message>` on stderr and returns exit code 1. The root's `PersistentPreRunE` validates `--output` and prints the API banner for commands annotated `annotationAPI`. |
-| `src/pkg/cli/common.go` | Persistent flags (`globalFlags`), `client()` (key and base URL resolution), `apiCommand`, `runEditor`, `finalize` (validation or the edit loop), `loadFile` (strict JSON), ordered-JSON templates, `accountFlags`, `complianceFlags`, variant parsing, `printCredits` and the helpers more than one command uses. |
+| `src/pkg/cli/common.go` | Persistent flags (`globalFlags`), `client()` (key and base URL resolution), `apiCommand`, `runEditor`, `finalize` (validation or the edit loop), `loadFile` (strict JSON), ordered-JSON templates, `accountFlags`, `complianceFlags`, `emotionFlags`, variant parsing, `printCredits` and the helpers more than one command uses. |
 | `src/pkg/cli/score.go`, `optimize.go`, `performance.go`, `uplift.go` | The request commands. Each builds the request from `--file`, then flags, calls `finalize`, calls the client and prints text or raw JSON. `score.go` is the pattern the others follow. |
 | `src/pkg/cli/job.go` | `job` command, `waitFlags` (`--async`, `--timeout`), `startJob` (start, credits, wait), `waitJob` (polling) and the job renderers. A failed job returns `errJobFailed`. |
 | `src/pkg/cli/catalogue.go`, `server_version.go` | Read-only commands without a request body. |
@@ -20,6 +20,7 @@
 | `src/pkg/cli/asset_create.go`, `asset_list.go`, `asset_get.go`, `asset_download.go`, `asset_update.go`, `asset_delete.go` | `asset create` (alias `upload`), `list`, `get`, `download`, `update` and `delete`. |
 | `src/pkg/cli/asset_bucket.go`, `asset_bucket_create.go`, `asset_bucket_rename.go`, `asset_bucket_delete.go` | `asset bucket` parent and `list`, `create`, `rename`, `delete`; `bucketErr` adds the next step to the bucket error codes. |
 | `src/pkg/cli/compliance.go`, `compliance_text.go`, `compliance_creative.go` | `compliance` parent, `compliance text` (synchronous) and `compliance creative` (one job per asset, optional `--upload`, batch summary, and `renderCreative` for kind `compliance_creative`). |
+| `src/pkg/cli/emotions.go`, `emotions_list.go`, `emotions_detect.go`, `emotions_score.go` | `emotions` parent, `emotions list` (taxonomy), `emotions detect` (one text) and `emotions score` (1 to 10 messages for an industry and channel); all synchronous. |
 | `src/pkg/cli/version.go` | `version` command. |
 | `src/pkg/api/client.go` | `Client.Do`: bearer authentication, `Accept-Language`, retries, and `*api.Error` for non-2xx responses. |
 | `src/pkg/api/endpoints.go` | One method per operation, returning `*Response[T]` with the HTTP status, the raw JSON and the decoded value. |
