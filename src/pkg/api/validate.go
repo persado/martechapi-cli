@@ -348,3 +348,57 @@ func ValidJobID(id string) bool { return jobIDRe.MatchString(id) }
 
 // ValidAssetID reports whether id is a UUID.
 func ValidAssetID(id string) bool { return uuidRe.MatchString(id) }
+
+// MaxBucketNameLength is the longest bucket display name.
+const MaxBucketNameLength = 64
+
+// Validate checks an asset update: a UUID id and at least one of path,
+// bucket and visibility.
+func (u *AssetUpdate) Validate() error {
+	var c checker
+	if !ValidAssetID(u.ID) {
+		c.add("id", "%q is not an asset id (a UUID, as printed by asset create or asset list)", u.ID)
+	}
+	if u.Path == nil && u.Bucket == "" && u.Visibility == "" {
+		c.add("path", "give at least one of path, bucket and visibility")
+	}
+	path := ""
+	if u.Path != nil {
+		path = *u.Path
+	}
+	c.assetPlace(path, u.Bucket, u.Visibility)
+	return c.err()
+}
+
+// Validate checks a bucket create: a name and an optional key.
+func (b *BucketCreate) Validate() error {
+	var c checker
+	c.bucketName(b.Name)
+	if b.Key != "" && !ValidBucketKey(b.Key) {
+		c.add("key", "%q is not a bucket key: 1 to 63 of a-z, 0-9, '_' and '-', starting with a letter or digit", b.Key)
+	}
+	return c.err()
+}
+
+// Validate checks a bucket rename: a key and a new name.
+func (b *BucketRename) Validate() error {
+	var c checker
+	if !ValidBucketKey(b.Key) {
+		c.add("key", "%q is not a bucket key: 1 to 63 of a-z, 0-9, '_' and '-', starting with a letter or digit", b.Key)
+	}
+	c.bucketName(b.Name)
+	return c.err()
+}
+
+// bucketName checks a display name as the server does after trimming spaces.
+func (c *checker) bucketName(name string) {
+	n := strings.TrimSpace(name)
+	switch {
+	case n == "":
+		c.add("name", "is required")
+	case utf8.RuneCountInString(n) > MaxBucketNameLength:
+		c.add("name", "must be at most %d characters (got %d)", MaxBucketNameLength, utf8.RuneCountInString(n))
+	case strings.ContainsFunc(n, isControl):
+		c.add("name", "must not contain control characters")
+	}
+}

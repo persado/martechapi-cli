@@ -434,3 +434,12 @@ func orDefault(v, def string) string {
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(s, "\n", " / ")), " ")
 }
+
+// assetErr adds the next step to a not-found answer for asset id.
+func assetErr(id string, err error) error {
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		return fmt.Errorf("asset %s not found or expired; list your assets with: persadomapicli asset list: %w", id, err)
+	}
+	return err
+}

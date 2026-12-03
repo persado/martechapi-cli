@@ -14,6 +14,9 @@ Brings the CLI to the production API as of pmcp 0.80.172 (spec date 2026-12-02).
 - **score, optimize, performance, uplift:** when the key has a credit quota, the credits charged and remaining (`X-PMDK-Credits-Charged`, `X-PMDK-Credits-Remaining`) are printed on stderr.
 - **job, score, optimize:** a `Words` table lists the words that raised (`+`) or lowered (`-`) each variant's score, with their strength, or why none are listed (`none`, `unavailable`).
 - **performance:** a `notice` such as `sample_content` is printed.
+- **asset:** `asset delete ID...` deletes assets (`POST /v1/asset/delete`). An id that is not found does not stop the others; the exit code is 1 if any delete failed.
+- **asset:** `asset update ID` moves an asset with `--path` (`--path ""` for the root folder) and `--bucket`, or changes `--visibility` (`POST /v1/asset/update`).
+- **asset:** `asset bucket list`, `create NAME [--key KEY]`, `rename KEY NAME` and `delete KEY` manage buckets (`/v1/asset/buckets`). The errors `bucket_exists`, `bucket_limit_reached`, `bucket_protected` and `bucket_not_empty` name the next step.
 
 ### Changed
 

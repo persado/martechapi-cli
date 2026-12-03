@@ -641,3 +641,16 @@ func TestDashIfEmpty(t *testing.T) {
 		t.Error("dashIfEmpty")
 	}
 }
+
+func TestAssetErr(t *testing.T) {
+	other := errors.New("boom")
+	if assetErr("x", other) != other {
+		t.Error("non-API error changed")
+	}
+	if err := assetErr("x", &api.Error{Status: 500, Message: "m"}); strings.Contains(err.Error(), "not found") {
+		t.Errorf("500 got next step: %v", err)
+	}
+	if err := assetErr("x", &api.Error{Status: 404, Message: "m"}); !strings.Contains(err.Error(), "asset x not found or expired; list your assets with: persadomapicli asset list") {
+		t.Errorf("404: %v", err)
+	}
+}

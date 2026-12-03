@@ -205,6 +205,87 @@ func TestJSONEndpoints(t *testing.T) {
 				return r.Status, r.Raw, nil
 			},
 		},
+		{
+			name: "update asset", reply: `{"id":"a1","path":"","bucket":"b1"}`, method: "POST", path: "/v1/asset/update",
+			body: `{"id":"a1","path":"","bucket":"b1"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				root := ""
+				r, err := c.UpdateAsset(ctx, &AssetUpdate{ID: "a1", Path: &root, Bucket: "b1"})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Bucket != "b1" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "delete asset", reply: `{"id":"a1","deleted":true}`, method: "POST", path: "/v1/asset/delete",
+			body: `{"id":"a1"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.DeleteAsset(ctx, "a1")
+				if err != nil {
+					return 0, nil, err
+				}
+				if !r.Value.Deleted {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "buckets", reply: `{"buckets":[{"key":"default","name":"Default","system":true}],"maxUserBuckets":20}`, method: "GET", path: "/v1/asset/buckets",
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Buckets(ctx)
+				if err != nil {
+					return 0, nil, err
+				}
+				if len(r.Value.Buckets) != 1 || !r.Value.Buckets[0].System || r.Value.MaxUserBuckets != 20 {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "create bucket", reply: `{"key":"q4","name":"Q4","system":false}`, method: "POST", path: "/v1/asset/buckets/create",
+			body: `{"name":"Q4"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.CreateBucket(ctx, &BucketCreate{Name: "Q4"})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Key != "q4" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "rename bucket", reply: `{"key":"q4","name":"New","system":false}`, method: "POST", path: "/v1/asset/buckets/rename",
+			body: `{"key":"q4","name":"New"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.RenameBucket(ctx, &BucketRename{Key: "q4", Name: "New"})
+				if err != nil {
+					return 0, nil, err
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "delete bucket", reply: `{"key":"q4","deleted":true}`, method: "POST", path: "/v1/asset/buckets/delete",
+			body: `{"key":"q4"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.DeleteBucket(ctx, "q4")
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Key != "q4" || !r.Value.Deleted {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

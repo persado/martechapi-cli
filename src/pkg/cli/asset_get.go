@@ -1,10 +1,8 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"text/tabwriter"
 	"time"
 
@@ -56,11 +54,7 @@ unless you mean to. To save the file, use "persadomapicli asset download".`,
 			}
 			resp, err := c.AssetLink(cmd.Context(), req.ID)
 			if err != nil {
-				var apiErr *api.Error
-				if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
-					return fmt.Errorf("asset %s not found or expired; list your assets with: persadomapicli asset list: %w", req.ID, err)
-				}
-				return err
+				return assetErr(req.ID, err)
 			}
 			if g.output == outputJSON {
 				err = printJSON(cmd.OutOrStdout(), []byte(resp.Raw))

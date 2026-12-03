@@ -160,6 +160,36 @@ func (c *Client) AssetLink(ctx context.Context, id string) (*Response[AssetURL],
 	return call[AssetURL](ctx, c, http.MethodGet, "/v1/asset/retrieve", url.Values{"id": {id}}, nil, false)
 }
 
+// UpdateAsset moves an asset to another path or bucket, or changes its visibility.
+func (c *Client) UpdateAsset(ctx context.Context, u *AssetUpdate) (*Response[Asset], error) {
+	return call[Asset](ctx, c, http.MethodPost, "/v1/asset/update", nil, u, false)
+}
+
+// DeleteAsset deletes an asset.
+func (c *Client) DeleteAsset(ctx context.Context, id string) (*Response[AssetDeleted], error) {
+	return call[AssetDeleted](ctx, c, http.MethodPost, "/v1/asset/delete", nil, map[string]string{"id": id}, false)
+}
+
+// Buckets lists the owner's buckets, system buckets first.
+func (c *Client) Buckets(ctx context.Context) (*Response[BucketList], error) {
+	return call[BucketList](ctx, c, http.MethodGet, "/v1/asset/buckets", nil, nil, false)
+}
+
+// CreateBucket creates a bucket.
+func (c *Client) CreateBucket(ctx context.Context, b *BucketCreate) (*Response[Bucket], error) {
+	return call[Bucket](ctx, c, http.MethodPost, "/v1/asset/buckets/create", nil, b, false)
+}
+
+// RenameBucket changes a bucket's display name.
+func (c *Client) RenameBucket(ctx context.Context, b *BucketRename) (*Response[Bucket], error) {
+	return call[Bucket](ctx, c, http.MethodPost, "/v1/asset/buckets/rename", nil, b, false)
+}
+
+// DeleteBucket deletes an empty bucket.
+func (c *Client) DeleteBucket(ctx context.Context, key string) (*Response[BucketDeleted], error) {
+	return call[BucketDeleted](ctx, c, http.MethodPost, "/v1/asset/buckets/delete", nil, map[string]string{"key": key}, false)
+}
+
 // DownloadAsset streams an asset's bytes. The caller closes the body. The
 // response headers carry X-Asset-Filename and the other X-Asset-* fields.
 func (c *Client) DownloadAsset(ctx context.Context, id string) (*http.Response, error) {

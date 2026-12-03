@@ -274,3 +274,50 @@ type AssetURL struct {
 	Visibility   string  `json:"visibility"`
 	Permalink    *string `json:"permalink"`
 }
+
+// AssetUpdate is the body of POST /v1/asset/update. A nil Path keeps the
+// path; a pointer to "" moves the asset to the root folder.
+type AssetUpdate struct {
+	ID         string  `json:"id"`
+	Path       *string `json:"path,omitempty"`
+	Bucket     string  `json:"bucket,omitempty"`
+	Visibility string  `json:"visibility,omitempty"`
+}
+
+// AssetDeleted is the answer of POST /v1/asset/delete.
+type AssetDeleted struct {
+	ID      string `json:"id"`
+	Deleted bool   `json:"deleted"`
+}
+
+// Bucket is one bucket of the key owner.
+type Bucket struct {
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	System bool   `json:"system"`
+}
+
+// BucketList is the answer of GET /v1/asset/buckets.
+type BucketList struct {
+	Buckets        []Bucket `json:"buckets"`
+	MaxUserBuckets int      `json:"maxUserBuckets"`
+}
+
+// BucketCreate is the body of POST /v1/asset/buckets/create. Without Key the
+// server derives one from Name.
+type BucketCreate struct {
+	Name string `json:"name"`
+	Key  string `json:"key,omitempty"`
+}
+
+// BucketRename is the body of POST /v1/asset/buckets/rename.
+type BucketRename struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+// BucketDeleted is the answer of POST /v1/asset/buckets/delete.
+type BucketDeleted struct {
+	Key     string `json:"key"`
+	Deleted bool   `json:"deleted"`
+}

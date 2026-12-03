@@ -178,13 +178,19 @@ func TestRootCommandsMarkedAsAPI(t *testing.T) {
 		}
 		_, marked := sub.Annotations[annotationAPI]
 		if name == "asset" {
-			// asset is a group: its subcommands carry the annotation.
+			// asset is a group: its leaf commands carry the annotation.
 			marked = true
-			for _, c := range sub.Commands() {
-				if _, ok := c.Annotations[annotationAPI]; !ok {
-					t.Errorf("asset %s is not marked as an API command", c.Name())
+			var walk func(*cobra.Command)
+			walk = func(c *cobra.Command) {
+				if c.HasSubCommands() {
+					for _, s := range c.Commands() {
+						walk(s)
+					}
+				} else if _, ok := c.Annotations[annotationAPI]; !ok {
+					t.Errorf("%s is not marked as an API command", c.CommandPath())
 				}
 			}
+			walk(sub)
 		}
 		if marked != apiCmds[name] {
 			t.Errorf("%s: API-marked = %v, want %v", name, marked, apiCmds[name])

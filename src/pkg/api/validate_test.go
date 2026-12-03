@@ -629,3 +629,65 @@ func TestValidBucketKey(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetUpdateValidate(t *testing.T) {
+	id := "0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40"
+	root, good, bad := "", "c/q4/a.pdf", "../a"
+	tests := []struct {
+		name    string
+		u       AssetUpdate
+		wantErr string
+	}{
+		{"path", AssetUpdate{ID: id, Path: &good}, ""},
+		{"root", AssetUpdate{ID: id, Path: &root}, ""},
+		{"bucket", AssetUpdate{ID: id, Bucket: "q4"}, ""},
+		{"visibility", AssetUpdate{ID: id, Visibility: "public"}, ""},
+		{"bad id", AssetUpdate{ID: "x", Bucket: "q4"}, "not an asset id"},
+		{"nothing", AssetUpdate{ID: id}, "at least one of path, bucket and visibility"},
+		{"bad path", AssetUpdate{ID: id, Path: &bad}, "segments separated"},
+		{"bad bucket", AssetUpdate{ID: id, Bucket: "Q4"}, "not a bucket key"},
+		{"bad visibility", AssetUpdate{ID: id, Visibility: "open"}, "visibility"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.u.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestBucketValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		v       interface{ Validate() error }
+		wantErr string
+	}{
+		{"create", &BucketCreate{Name: "Q4 briefs"}, ""},
+		{"create with key", &BucketCreate{Name: "Q4", Key: "q4-briefs"}, ""},
+		{"create no name", &BucketCreate{Name: "  "}, "name: is required"},
+		{"create long name", &BucketCreate{Name: strings.Repeat("a", 65)}, "at most 64"},
+		{"create control", &BucketCreate{Name: "a\tb"}, "control"},
+		{"create bad key", &BucketCreate{Name: "Q4", Key: "Q4"}, "not a bucket key"},
+		{"rename", &BucketRename{Key: "q4", Name: "New"}, ""},
+		{"rename no key", &BucketRename{Name: "New"}, "key"},
+		{"rename no name", &BucketRename{Key: "q4"}, "name: is required"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.v.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
