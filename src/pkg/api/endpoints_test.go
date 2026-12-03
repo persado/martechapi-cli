@@ -286,6 +286,34 @@ func TestJSONEndpoints(t *testing.T) {
 				return r.Status, r.Raw, nil
 			},
 		},
+		{
+			name: "compliance", reply: `{"riskLevel":"Low","findings":[]}`, method: "POST", path: "/v1/compliance",
+			body: `{"account":{"name":"A","country":"US"},"variant":{"text":"x"}}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Compliance(ctx, &ComplianceRequest{Account: ComplianceAccount{Name: "A", Country: "US"}, Variant: Touchpoints{"text": "x"}})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.RiskLevel != "Low" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "compliance creative", reply: `{"id":"j3","kind":"compliance_creative"}`, method: "POST", path: "/v1/compliance/creative", query: url.Values{"wait": {"50"}},
+			body: `{"assetId":"sample-creative","account":{"country":"US"}}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.ComplianceCreative(ctx, &ComplianceCreativeRequest{AssetID: SampleCreative, Account: ComplianceAccount{Country: "US"}}, 50)
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Kind != JobKindCompliance {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

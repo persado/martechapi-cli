@@ -41,8 +41,9 @@ func newJobCmd(g *globalFlags) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "job JOB_ID",
-		Short: "Read a score or optimize job, waiting for it to finish",
-		Long: `Read a score or optimize job by id (job_ followed by 32 hex digits).
+		Short: "Read a job (score, optimize, compliance creative), waiting for it to finish",
+		Long: `Read a job by id (job_ followed by 32 hex digits): a score, optimize or
+compliance creative job. A create job prints its result with -o json only.
 
 By default the command waits until the job has completed or failed, then prints
 the result. Use --no-wait to print the job as it is now. Jobs are kept for 24
@@ -99,7 +100,7 @@ func (r *jobRequest) Validate() error {
 
 func jobTemplate(r *jobRequest) string {
 	return template([]string{
-		"Read a job. id: job_ followed by 32 hex digits, as printed by score or optimize.",
+		"Read a job. id: job_ followed by 32 hex digits, as printed by score, optimize or compliance creative.",
 	}, object{{"id", r.ID}})
 }
 
@@ -137,23 +138,30 @@ func waitJob(ctx context.Context, c *api.Client, job *api.Job, timeout time.Dura
 	return job, raw, nil
 }
 
-// runJob starts a job with start (passing the server-side wait in seconds, 0 with --async),
-// waits for it unless --async, and prints it.
-func runJob(cmd *cobra.Command, g *globalFlags, w waitFlags, c *api.Client, start func(wait int) (*api.Response[api.Job], error)) error {
+// startJob starts a job with start (passing the server-side wait in seconds, 0 with --async),
+// prints the credits, and waits for the job unless --async.
+func startJob(cmd *cobra.Command, w waitFlags, c *api.Client, start func(wait int) (*api.Response[api.Job], error)) (*api.Job, []byte, error) {
 	wait := api.MaxWaitSeconds
 	if w.async {
 		wait = 0
 	}
 	resp, err := start(wait)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	printCredits(cmd.ErrOrStderr(), resp.Header)
 	job, raw := &resp.Value, []byte(resp.Raw)
 	if !w.async && !job.Done() {
-		if job, raw, err = waitJob(cmd.Context(), c, job, w.timeout, cmd.ErrOrStderr()); err != nil {
-			return err
-		}
+		return waitJob(cmd.Context(), c, job, w.timeout, cmd.ErrOrStderr())
+	}
+	return job, raw, nil
+}
+
+// runJob starts a job, waits for it unless --async, and prints it.
+func runJob(cmd *cobra.Command, g *globalFlags, w waitFlags, c *api.Client, start func(wait int) (*api.Response[api.Job], error)) error {
+	job, raw, err := startJob(cmd, w, c, start)
+	if err != nil {
+		return err
 	}
 	return printJob(cmd.OutOrStdout(), g.output, job, raw)
 }
@@ -186,6 +194,12 @@ func renderJob(w io.Writer, job *api.Job) error {
 		if len(e.Categories) > 0 {
 			_, _ = fmt.Fprintf(tw, "Personal data\t%s\n", strings.Join(e.Categories, ", "))
 		}
+	}
+	if job.Creative != nil {
+		return renderCreative(w, tw, job.Creative)
+	}
+	if job.Kind == api.JobKindCreate && job.Status == api.JobCompleted {
+		_, _ = fmt.Fprintln(tw, "Result\tprinted with -o json")
 	}
 	r := job.Result
 	if r == nil {

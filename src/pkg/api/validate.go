@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"maps"
 	"mime"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -400,5 +402,114 @@ func (c *checker) bucketName(name string) {
 		c.add("name", "must be at most %d characters (got %d)", MaxBucketNameLength, utf8.RuneCountInString(n))
 	case strings.ContainsFunc(n, isControl):
 		c.add("name", "must not contain control characters")
+	}
+}
+
+// Compliance enums and limits, as in the production spec.
+var (
+	ComplianceCountries = []string{"US", "GB", "UK", "FR", "GR"}
+	CommunicationTypes  = []string{"PROMOTIONAL", "ACCOUNT_SERVICING", "SERVICING", "TRANSACTIONAL", "OPERATIONAL",
+		"OPERATIONAL_TRANSACTIONAL", "RELATIONSHIP", "REGULATORY_NOTICE", "REGULATORY_LEGAL_NOTICE", "LEGAL_NOTICE",
+		"DISCLOSURE_DRIVEN", "DISCLOSURE_DRIVEN_UPDATE"}
+	Products = []string{"CREDIT_CARDS", "PERSONAL_LOAN", "PERSONAL_LINE_OF_CREDIT", "MORTGAGE", "MORTGAGE_REFINANCE",
+		"HOME_LOAN", "HOME_EQUITY_LOAN", "HELOC", "CHECKING_ACCOUNT", "SAVINGS_ACCOUNT", "MONEY_MARKET",
+		"CERTIFICATE_OF_DEPOSIT", "INVESTMENTS", "MUTUAL_FUNDS", "SECURITIES", "INSURANCE", "LIFE_INSURANCE", "AUTO_INSURANCE"}
+	RiskTiers = []string{"Low", "Medium", "High"}
+	// CreativeMimeTypes are the file types a creative check reads.
+	CreativeMimeTypes = []string{"image/png", "image/jpeg", "image/webp", "application/pdf"}
+)
+
+const (
+	MaxComplianceProducts    = 20
+	MaxDisclosures           = 20
+	MaxDisclosureLength      = 10000
+	MaxDisclosureURLLength   = 2048
+	MaxComplianceVariantText = 262144
+	// MaxCreativeBytes is the largest file a creative check reads (10 MiB).
+	MaxCreativeBytes = 10 << 20
+	// SampleCreative is the assetId of the free sample creative check.
+	SampleCreative = "sample-creative"
+)
+
+// Validate checks a text compliance request.
+func (r *ComplianceRequest) Validate() error {
+	var c checker
+	c.oneOf("channel", r.Channel, Channels)
+	c.complianceAccount(r.Account, true)
+	c.touchpoints("variant", r.Channel, r.Variant)
+	total, blank := 0, true
+	for _, v := range r.Variant {
+		total += utf8.RuneCountInString(v)
+		if strings.TrimSpace(v) != "" {
+			blank = false
+		}
+	}
+	if len(r.Variant) > 0 && blank {
+		c.add("variant", "needs at least one touchpoint that is not blank")
+	}
+	if total > MaxComplianceVariantText {
+		c.add("variant", "must hold at most %d characters in all (got %d)", MaxComplianceVariantText, total)
+	}
+	c.complianceCommon(r.CommunicationType, r.Products, r.Disclosures)
+	return c.err()
+}
+
+// Validate checks a creative compliance request.
+func (r *ComplianceCreativeRequest) Validate() error {
+	var c checker
+	if r.AssetID != SampleCreative && !ValidAssetID(r.AssetID) {
+		c.add("assetId", "%q is not an asset id (a UUID, as printed by asset create or asset list, or %s)", r.AssetID, SampleCreative)
+	}
+	c.oneOf("channel", r.Channel, DisplayChannels)
+	c.complianceAccount(r.Account, false)
+	c.complianceCommon(r.CommunicationType, r.Products, r.Disclosures)
+	c.oneOf("minReportedTier", r.MinReportedTier, RiskTiers)
+	return c.err()
+}
+
+// complianceAccount checks the account of a compliance check; the brand name
+// is required only for text.
+func (c *checker) complianceAccount(a ComplianceAccount, nameRequired bool) {
+	if nameRequired || a.Name != "" {
+		c.length("account.name", a.Name, 1, 256)
+	}
+	if a.Country == "" {
+		c.add("account.country", "is required: one of %s", strings.Join(ComplianceCountries, ", "))
+	}
+	c.oneOf("account.country", a.Country, ComplianceCountries)
+	c.oneOf("account.industry", a.Industry, Industries)
+	if a.Language != "" && !languageRe.MatchString(a.Language) {
+		c.add("account.language", "must be a lower-case language code without region, such as en or fr")
+	}
+}
+
+// complianceCommon checks the fields text and creative checks share.
+func (c *checker) complianceCommon(commType string, products []string, ds []ComplianceDisclosure) {
+	c.oneOf("communicationType", commType, CommunicationTypes)
+	if len(products) > MaxComplianceProducts {
+		c.add("products", "must hold at most %d products (got %d)", MaxComplianceProducts, len(products))
+	}
+	for i, p := range products {
+		if !slices.Contains(Products, p) {
+			c.add(fmt.Sprintf("products[%d]", i), "%q is not one of %s", p, strings.Join(Products, ", "))
+		}
+	}
+	if len(ds) > MaxDisclosures {
+		c.add("disclosures", "must hold at most %d disclosures (got %d)", MaxDisclosures, len(ds))
+	}
+	for i, d := range ds {
+		f := fmt.Sprintf("disclosures[%d]", i)
+		c.length(f+".content", d.Content, 1, MaxDisclosureLength)
+		if d.URL != "" {
+			u, err := url.Parse(d.URL)
+			if len(d.URL) > MaxDisclosureURLLength || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				c.add(f+".url", "must be an http or https URL with a host, at most %d characters", MaxDisclosureURLLength)
+			}
+		}
+		for _, fd := range [][2]string{{"versionDate", d.VersionDate}, {"expiresAt", d.ExpiresAt}} {
+			if _, err := time.Parse(time.DateOnly, fd[1]); fd[1] != "" && err != nil {
+				c.add(f+"."+fd[0], "%q is not a date in the form YYYY-MM-DD", fd[1])
+			}
+		}
 	}
 }

@@ -691,3 +691,90 @@ func TestBucketValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestComplianceRequestValidate(t *testing.T) {
+	good := func() ComplianceRequest {
+		return ComplianceRequest{Channel: "EMAIL_SUBJECT_BODY", Account: ComplianceAccount{Name: "Acme", Country: "US"},
+			Variant: Touchpoints{"subject_line": "Your card", "body": "Apply"}}
+	}
+	tests := []struct {
+		name    string
+		edit    func(*ComplianceRequest)
+		wantErr string
+	}{
+		{"ok", func(*ComplianceRequest) {}, ""},
+		{"full", func(r *ComplianceRequest) {
+			yes := true
+			r.CommunicationType, r.Products, r.IsPrescreened, r.PIICheck = "PROMOTIONAL", []string{"CREDIT_CARDS"}, &yes, true
+			r.Account.Industry, r.Account.Language = "FINANCIAL_SERVICES", "en"
+			r.Disclosures = []ComplianceDisclosure{{Content: "APR 20%", URL: "https://x.example/t", VersionDate: "2026-01-02", ExpiresAt: "2027-01-02"}}
+		}, ""},
+		{"default channel", func(r *ComplianceRequest) { r.Channel, r.Variant = "", Touchpoints{"text": "hi"} }, ""},
+		{"no name", func(r *ComplianceRequest) { r.Account.Name = "" }, "account.name: is required"},
+		{"no country", func(r *ComplianceRequest) { r.Account.Country = "" }, "account.country: is required"},
+		{"bad country", func(r *ComplianceRequest) { r.Account.Country = "DE" }, `"DE" is not one of US, GB, UK, FR, GR`},
+		{"bad language", func(r *ComplianceRequest) { r.Account.Language = "en-US" }, "account.language"},
+		{"bad channel", func(r *ComplianceRequest) { r.Channel = "FAX" }, "channel"},
+		{"bad touchpoint", func(r *ComplianceRequest) { r.Variant = Touchpoints{"text": "x"} }, "variant.text"},
+		{"no variant", func(r *ComplianceRequest) { r.Variant = nil }, "variant: needs at least one touchpoint"},
+		{"blank variant", func(r *ComplianceRequest) { r.Variant = Touchpoints{"body": "  "} }, "not blank"},
+		{"long variant", func(r *ComplianceRequest) {
+			r.Variant = Touchpoints{"body": strings.Repeat("a", 65536), "headline": strings.Repeat("a", 65536), "subheadline": strings.Repeat("a", 65536), "cta": strings.Repeat("a", 65536), "preheader": "a"}
+		}, "at most 262144 characters in all"},
+		{"bad type", func(r *ComplianceRequest) { r.CommunicationType = "promotional" }, "communicationType"},
+		{"empty product", func(r *ComplianceRequest) { r.Products = []string{""} }, `products[0]: "" is not one of`},
+		{"too many products", func(r *ComplianceRequest) { r.Products = slices.Repeat([]string{"HELOC"}, 21) }, "at most 20 products"},
+		{"too many disclosures", func(r *ComplianceRequest) {
+			r.Disclosures = slices.Repeat([]ComplianceDisclosure{{Content: "x"}}, 21)
+		}, "at most 20 disclosures"},
+		{"blank disclosure", func(r *ComplianceRequest) { r.Disclosures = []ComplianceDisclosure{{Content: " "}} }, "disclosures[0].content: is required"},
+		{"bad url", func(r *ComplianceRequest) { r.Disclosures = []ComplianceDisclosure{{Content: "x", URL: "ftp://x"}} }, "disclosures[0].url"},
+		{"no host", func(r *ComplianceRequest) { r.Disclosures = []ComplianceDisclosure{{Content: "x", URL: "https://"}} }, "disclosures[0].url"},
+		{"bad date", func(r *ComplianceRequest) {
+			r.Disclosures = []ComplianceDisclosure{{Content: "x", ExpiresAt: "2026-13-01"}}
+		}, "disclosures[0].expiresAt"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := good()
+			tc.edit(&r)
+			err := r.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestComplianceCreativeRequestValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		r       ComplianceCreativeRequest
+		wantErr string
+	}{
+		{"sample", ComplianceCreativeRequest{AssetID: SampleCreative, Account: ComplianceAccount{Country: "US"}}, ""},
+		{"asset", ComplianceCreativeRequest{AssetID: "0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40", Channel: "EMAIL_SUBJECT_BODY", MinReportedTier: "Medium", Account: ComplianceAccount{Name: "Acme", Country: "UK"}}, ""},
+		{"bad asset", ComplianceCreativeRequest{AssetID: "x", Account: ComplianceAccount{Country: "US"}}, "assetId"},
+		{"bad channel", ComplianceCreativeRequest{AssetID: SampleCreative, Channel: "FAX", Account: ComplianceAccount{Country: "US"}}, "channel"},
+		{"bad tier", ComplianceCreativeRequest{AssetID: SampleCreative, MinReportedTier: "low", Account: ComplianceAccount{Country: "US"}}, "minReportedTier"},
+		{"no country", ComplianceCreativeRequest{AssetID: SampleCreative}, "account.country"},
+		{"blank name", ComplianceCreativeRequest{AssetID: SampleCreative, Account: ComplianceAccount{Name: " ", Country: "US"}}, "account.name"},
+		{"bad product", ComplianceCreativeRequest{AssetID: SampleCreative, Products: []string{"CARS"}, Account: ComplianceAccount{Country: "US"}}, "products[0]"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.r.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

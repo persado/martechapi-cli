@@ -170,15 +170,15 @@ func TestRootGlobalFlags(t *testing.T) {
 }
 
 func TestRootCommandsMarkedAsAPI(t *testing.T) {
-	apiCmds := map[string]bool{"server-version": true, "catalogue": true, "score": true, "optimize": true, "job": true, "performance": true, "uplift": true, "asset": true}
+	apiCmds := map[string]bool{"server-version": true, "catalogue": true, "score": true, "optimize": true, "job": true, "performance": true, "uplift": true, "asset": true, "compliance": true}
 	for _, sub := range newRootCmd().Commands() {
 		name := sub.Name()
 		if name == "help" || name == "completion" {
 			continue
 		}
 		_, marked := sub.Annotations[annotationAPI]
-		if name == "asset" {
-			// asset is a group: its leaf commands carry the annotation.
+		if sub.HasSubCommands() {
+			// A group: its leaf commands carry the annotation.
 			marked = true
 			var walk func(*cobra.Command)
 			walk = func(c *cobra.Command) {

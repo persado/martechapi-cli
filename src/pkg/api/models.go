@@ -1,5 +1,7 @@
 package api
 
+import "encoding/json"
+
 // Account describes the brand the copy is for. It does not choose the billed
 // account; the API key does.
 type Account struct {
@@ -79,6 +81,38 @@ type Job struct {
 	ExpiresAt string    `json:"expiresAt"`
 	Result    *Result   `json:"result"`
 	Error     *JobError `json:"error"`
+	// Creative is the result of a compliance_creative job; Result is nil then.
+	Creative *ComplianceCreativeResult `json:"-"`
+}
+
+// Job kinds whose result is not a Result.
+const (
+	JobKindCreate     = "create"
+	JobKindCompliance = "compliance_creative"
+)
+
+// UnmarshalJSON decodes result by kind: compliance_creative into Creative,
+// create not at all (its shape is printed with -o json), anything else into Result.
+func (j *Job) UnmarshalJSON(b []byte) error {
+	type plain Job
+	var aux struct {
+		plain
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	*j = Job(aux.plain)
+	if len(aux.Result) == 0 || string(aux.Result) == "null" {
+		return nil
+	}
+	switch j.Kind {
+	case JobKindCompliance:
+		return json.Unmarshal(aux.Result, &j.Creative)
+	case JobKindCreate:
+		return nil
+	}
+	return json.Unmarshal(aux.Result, &j.Result)
 }
 
 // Done reports whether the job has finished, successfully or not.
@@ -320,4 +354,141 @@ type BucketRename struct {
 type BucketDeleted struct {
 	Key     string `json:"key"`
 	Deleted bool   `json:"deleted"`
+}
+
+// ComplianceAccount is the brand and market a compliance check is for. Name
+// is required by the text check and optional for a creative.
+type ComplianceAccount struct {
+	Name     string `json:"name,omitempty"`
+	Country  string `json:"country"`
+	Industry string `json:"industry,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+
+// ComplianceDisclosure is a disclosure that accompanies the copy.
+type ComplianceDisclosure struct {
+	Content     string `json:"content"`
+	URL         string `json:"url,omitempty"`
+	VersionDate string `json:"versionDate,omitempty"`
+	ExpiresAt   string `json:"expiresAt,omitempty"`
+}
+
+// ComplianceRequest is the body of POST /v1/compliance.
+type ComplianceRequest struct {
+	Channel           string                 `json:"channel,omitempty"`
+	Account           ComplianceAccount      `json:"account"`
+	Variant           Touchpoints            `json:"variant"`
+	CommunicationType string                 `json:"communicationType,omitempty"`
+	Products          []string               `json:"products,omitempty"`
+	Disclosures       []ComplianceDisclosure `json:"disclosures,omitempty"`
+	IsPrescreened     *bool                  `json:"isPrescreened,omitempty"`
+	PIICheck          bool                   `json:"piiCheck,omitempty"`
+}
+
+// ComplianceCreativeRequest is the body of POST /v1/compliance/creative.
+type ComplianceCreativeRequest struct {
+	AssetID           string                 `json:"assetId"`
+	Channel           string                 `json:"channel,omitempty"`
+	Account           ComplianceAccount      `json:"account"`
+	CommunicationType string                 `json:"communicationType,omitempty"`
+	Products          []string               `json:"products,omitempty"`
+	Disclosures       []ComplianceDisclosure `json:"disclosures,omitempty"`
+	IsPrescreened     *bool                  `json:"isPrescreened,omitempty"`
+	MinReportedTier   string                 `json:"minReportedTier,omitempty"`
+	PIICheck          bool                   `json:"piiCheck,omitempty"`
+}
+
+// ComplianceReminder is a verification step; it is not a finding.
+type ComplianceReminder struct {
+	Regulation  string `json:"regulation"`
+	DisplayName string `json:"displayName"`
+	Message     string `json:"message"`
+}
+
+// ComplianceFinding is one flagged regulation of a text check.
+type ComplianceFinding struct {
+	Regulation  string   `json:"regulation"`
+	DisplayName string   `json:"displayName"`
+	RiskLevel   *string  `json:"riskLevel"`
+	Rationale   *string  `json:"rationale"`
+	Content     []string `json:"content"`
+}
+
+// ComplianceResponse is the answer of POST /v1/compliance.
+type ComplianceResponse struct {
+	Channel           string               `json:"channel"`
+	Country           string               `json:"country"`
+	RiskLevel         string               `json:"riskLevel"`
+	Assessment        string               `json:"assessment"`
+	Findings          []ComplianceFinding  `json:"findings"`
+	RegulationsStatus map[string]string    `json:"regulationsStatus"`
+	Reminders         []ComplianceReminder `json:"reminders"`
+	Notice            *Notice              `json:"notice"`
+}
+
+// CreativeFinding is one regulation issue of a creative check.
+type CreativeFinding struct {
+	ObservationID      string  `json:"observationId"`
+	ObservationSummary string  `json:"observationSummary"`
+	ContentAtIssue     string  `json:"contentAtIssue"`
+	Regulation         string  `json:"regulation"`
+	DisplayName        string  `json:"displayName"`
+	Citation           string  `json:"citation"`
+	Description        string  `json:"description"`
+	RiskLevel          *string `json:"riskLevel"`
+	RiskScore          *int    `json:"riskScore"`
+	Content            string  `json:"content"`
+}
+
+// RecommendedDisclosure is a disclosure to add.
+type RecommendedDisclosure struct {
+	Text      string   `json:"text"`
+	AppliesTo []string `json:"appliesTo"`
+}
+
+// ExtractedDisclosure is disclosure text read from the creative.
+type ExtractedDisclosure struct {
+	ID       string `json:"id"`
+	Text     string `json:"text"`
+	Location string `json:"location"`
+}
+
+// FinePrint is what the check read about the fine print.
+type FinePrint struct {
+	Present    bool   `json:"present"`
+	Legibility string `json:"legibility"`
+	Location   string `json:"location"`
+	Notes      string `json:"notes"`
+}
+
+// DetectedMetadata is what the check read from the creative, as display text.
+type DetectedMetadata struct {
+	Brand             string    `json:"brand"`
+	Company           string    `json:"company"`
+	Industry          string    `json:"industry"`
+	Language          string    `json:"language"`
+	Channel           string    `json:"channel"`
+	Products          []string  `json:"products"`
+	CommunicationType string    `json:"communicationType"`
+	Country           string    `json:"country"`
+	IsPrescreened     *bool     `json:"isPrescreened"`
+	FinePrint         FinePrint `json:"finePrint"`
+}
+
+// ComplianceCreativeResult is the result of a compliance_creative job.
+type ComplianceCreativeResult struct {
+	Complete               bool                    `json:"complete"`
+	AssetID                string                  `json:"assetId"`
+	Channel                *string                 `json:"channel"`
+	RiskLevel              string                  `json:"riskLevel"`
+	RiskScore              *int                    `json:"riskScore"`
+	Explanation            string                  `json:"explanation"`
+	Findings               []CreativeFinding       `json:"findings"`
+	RecommendedDisclosures []RecommendedDisclosure `json:"recommendedDisclosures"`
+	RegulationsStatus      map[string]string       `json:"regulationsStatus"`
+	ExtractedMarketingCopy []string                `json:"extractedMarketingCopy"`
+	ExtractedDisclosures   []ExtractedDisclosure   `json:"extractedDisclosures"`
+	Detected               *DetectedMetadata       `json:"detected"`
+	Reminders              []ComplianceReminder    `json:"reminders"`
+	Notice                 *Notice                 `json:"notice"`
 }

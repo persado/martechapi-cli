@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/persado/martechapi-cli/src/pkg/api"
@@ -187,6 +190,10 @@ var fieldFlags = []struct{ field, flag string }{
 	{"displayChannel", "--display-channel"},
 	{"variants", "--variant/-v"},
 	{"variant", "--variant/-v"},
+	{"communicationType", "--communication-type"},
+	{"products", "--product"},
+	{"disclosures", "--disclosure"},
+	{"minReportedTier", "--min-tier"},
 }
 
 // withFlagHints names the flag after each field of a validation error, so a
@@ -442,4 +449,120 @@ func assetErr(id string, err error) error {
 		return fmt.Errorf("asset %s not found or expired; list your assets with: persadomapicli asset list: %w", id, err)
 	}
 	return err
+}
+
+// complianceFlags are the flags text and creative checks share.
+type complianceFlags struct {
+	channel, commType, tier string
+	account                 api.ComplianceAccount
+	products, disclosures   []string
+	prescreened, pii        bool
+}
+
+func (cf *complianceFlags) register(cmd *cobra.Command, channelHelp string) {
+	f := cmd.Flags()
+	f.StringVarP(&cf.channel, "channel", "c", "", channelHelp)
+	f.StringVarP(&cf.account.Name, "account", "a", "", "brand the copy is for (account.name)")
+	f.StringVar(&cf.account.Country, "country", "", "market checked: "+strings.Join(api.ComplianceCountries, ", ")+" (account.country, required)")
+	f.StringVar(&cf.account.Industry, "industry", "", "industry: "+strings.Join(api.Industries, ", "))
+	f.StringVar(&cf.account.Language, "language", "", "language code without region, such as en or fr")
+	f.StringVar(&cf.commType, "communication-type", "", "kind of message: "+strings.Join(api.CommunicationTypes, ", "))
+	f.StringArrayVar(&cf.products, "product", nil, "product the copy refers to (repeatable): "+strings.Join(api.Products, ", "))
+	f.StringArrayVar(&cf.disclosures, "disclosure", nil, "disclosure text that accompanies the copy (repeatable; use --file for its url and dates)")
+	f.BoolVar(&cf.prescreened, "prescreened", false, "the offer is prescreened (isPrescreened)")
+	piiFlag(cmd, &cf.pii)
+}
+
+// complianceFields points at the request fields the shared flags set.
+type complianceFields struct {
+	channel, commType *string
+	account           *api.ComplianceAccount
+	products          *[]string
+	disclosures       *[]api.ComplianceDisclosure
+	prescreened       **bool
+	pii               *bool
+}
+
+// apply copies every flag the user set onto the request fields.
+func (cf *complianceFlags) apply(cmd *cobra.Command, r complianceFields) {
+	f := cmd.Flags()
+	set := func(name string, dst *string, v string) {
+		if f.Changed(name) {
+			*dst = v
+		}
+	}
+	set("channel", r.channel, strings.ToUpper(cf.channel))
+	set("account", &r.account.Name, cf.account.Name)
+	set("country", &r.account.Country, strings.ToUpper(cf.account.Country))
+	set("industry", &r.account.Industry, strings.ToUpper(cf.account.Industry))
+	set("language", &r.account.Language, strings.ToLower(cf.account.Language))
+	set("communication-type", r.commType, strings.ToUpper(cf.commType))
+	if f.Changed("product") {
+		*r.products = nil
+		for _, p := range cf.products {
+			*r.products = append(*r.products, strings.ToUpper(p))
+		}
+	}
+	if f.Changed("disclosure") {
+		*r.disclosures = nil
+		for _, d := range cf.disclosures {
+			*r.disclosures = append(*r.disclosures, api.ComplianceDisclosure{Content: d})
+		}
+	}
+	if f.Changed("prescreened") {
+		v := cf.prescreened
+		*r.prescreened = &v
+	}
+	applyPII(cmd, r.pii, cf.pii)
+}
+
+// complianceHelp documents the shared fields in a template.
+func complianceHelp() []string {
+	return []string{
+		"account.country: required, one of " + strings.Join(api.ComplianceCountries, ", ") + ". account.industry: empty or one of " + strings.Join(api.Industries, ", ") + ".",
+		"communicationType: empty or one of " + strings.Join(api.CommunicationTypes, ", ") + ".",
+		fmt.Sprintf("products: at most %d of %s.", api.MaxComplianceProducts, strings.Join(api.Products, ", ")),
+		fmt.Sprintf("disclosures: at most %d of {\"content\": \"...\", \"url\": \"https://...\", \"versionDate\": \"YYYY-MM-DD\", \"expiresAt\": \"YYYY-MM-DD\"}; content is required.", api.MaxDisclosures),
+		"isPrescreened: true, false or null (not sent).",
+		piiHelp,
+	}
+}
+
+func complianceAccountTemplate(a api.ComplianceAccount) object {
+	return object{{"name", a.Name}, {"country", a.Country}, {"industry", a.Industry}, {"language", a.Language}}
+}
+
+func orEmptyList[T any](v []T) []T {
+	if v == nil {
+		return []T{}
+	}
+	return v
+}
+
+// renderRegulations lists each regulation's status, sorted by key.
+func renderRegulations(w io.Writer, status map[string]string) error {
+	if len(status) == 0 {
+		return nil
+	}
+	_, _ = fmt.Fprintln(w, "\nRegulations")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "Regulation\tStatus")
+	for _, k := range slices.Sorted(maps.Keys(status)) {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\n", k, status[k])
+	}
+	return tw.Flush()
+}
+
+// renderReminders lists the verification steps of a check.
+func renderReminders(w io.Writer, rs []api.ComplianceReminder) error {
+	if len(rs) == 0 {
+		return nil
+	}
+	_, _ = fmt.Fprintln(w, "\nReminders")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "Regulation\tReminder")
+	for _, r := range rs {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\n", r.DisplayName, oneLine(r.Message))
+	}
+	return tw.Flush()
 }

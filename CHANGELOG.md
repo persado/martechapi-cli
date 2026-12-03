@@ -17,10 +17,13 @@ Brings the CLI to the production API as of pmcp 0.80.172 (spec date 2026-12-02).
 - **asset:** `asset delete ID...` deletes assets (`POST /v1/asset/delete`). An id that is not found does not stop the others; the exit code is 1 if any delete failed.
 - **asset:** `asset update ID` moves an asset with `--path` (`--path ""` for the root folder) and `--bucket`, or changes `--visibility` (`POST /v1/asset/update`).
 - **asset:** `asset bucket list`, `create NAME [--key KEY]`, `rename KEY NAME` and `delete KEY` manage buckets (`/v1/asset/buckets`). The errors `bucket_exists`, `bucket_limit_reached`, `bucket_protected` and `bucket_not_empty` name the next step.
+- **compliance:** `compliance text` checks one variant of text copy against the advertising rules of US, GB (or UK), FR or GR (`POST /v1/compliance`, synchronous, 1 run unit). Flags: `--country` (required), `-a`, `--industry`, `--language`, `-c`, `-v`, `--communication-type`, `--product`, `--disclosure`, `--prescreened`, `--pii-check`.
+- **compliance:** `compliance creative ASSET_ID...` checks PNG, JPEG, WebP or PDF assets (`POST /v1/compliance/creative`, one job per asset, 2 run units each), with `--min-tier` and the flags of `compliance text`. `--upload FILE` (repeatable) checks the file's type and its size (at most 10 MiB) locally, uploads it, prints the new asset id on stderr and checks it. The upload flag is `--upload`, not `--file`, because `--file` is the JSON request on every API command. Several checks end with a summary table; with `-o json` they print as one JSON array. `sample-creative` runs the free sample.
 
 ### Changed
 
 - **asset:** `asset create` stores the file's base name as `filename`; the directories go into `path`. Before, the relative path was the file name. The upload table's last column is `Location` (`bucket:path`).
+- **job:** `job` renders `compliance_creative` jobs (risk, findings, recommended disclosures, copy read from the creative, regulations, reminders). A `create` job prints its header and points to `-o json`; before, it was read as a score result and printed scores without text.
 
 ### Removed
 

@@ -654,3 +654,37 @@ func TestAssetErr(t *testing.T) {
 		t.Errorf("404: %v", err)
 	}
 }
+
+func TestRenderRegulationsAndReminders(t *testing.T) {
+	var b bytes.Buffer
+	if err := renderRegulations(&b, nil); err != nil || b.Len() != 0 {
+		t.Errorf("empty regulations printed %q", b.String())
+	}
+	if err := renderReminders(&b, nil); err != nil || b.Len() != 0 {
+		t.Errorf("empty reminders printed %q", b.String())
+	}
+	_ = renderRegulations(&b, map[string]string{"B": "flagged", "A": "compliant"})
+	_ = renderReminders(&b, []api.ComplianceReminder{{DisplayName: "CAN-SPAM", Message: "a\nb"}})
+	want := "Regulations\nRegulation Status\nA compliant\nB flagged\n\nReminders\nRegulation Reminder\nCAN-SPAM a / b"
+	if got := normalizeLines(b.String()); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestOrEmptyList(t *testing.T) {
+	if got := orEmptyList[string](nil); got == nil || len(got) != 0 {
+		t.Errorf("nil: %v", got)
+	}
+	if got := orEmptyList([]int{1}); len(got) != 1 {
+		t.Errorf("kept: %v", got)
+	}
+}
+
+func TestComplianceHelp(t *testing.T) {
+	text := strings.Join(complianceHelp(), "\n")
+	for _, want := range []string{"US, GB, UK, FR, GR", "PROMOTIONAL", "CREDIT_CARDS", "versionDate", piiHelp} {
+		if !strings.Contains(text, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+}

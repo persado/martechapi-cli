@@ -542,6 +542,18 @@ func TestRenderJob(t *testing.T) {
 			not:  []string{"Original"},
 		},
 		{
+			name: "compliance creative",
+			job: &api.Job{ID: "j", Kind: api.JobKindCompliance, Status: api.JobCompleted,
+				Creative: &api.ComplianceCreativeResult{Complete: true, AssetID: "a1", RiskLevel: "High"}},
+			want: []string{"Job          j", "Asset        a1", "Risk         High", "Findings     none"},
+			not:  []string{"Brand", "Variants"},
+		},
+		{
+			name: "create",
+			job:  &api.Job{ID: "j", Kind: api.JobKindCreate, Status: api.JobCompleted},
+			want: []string{"Result   printed with -o json"},
+		},
+		{
 			name: "compliance risk preferred over state",
 			job:  &api.Job{Result: &api.Result{Variants: []api.Variant{{Index: &one, Text: "t", Compliance: &api.Compliance{Risk: "HIGH", State: "done"}}}}},
 			want: []string{"HIGH"},
@@ -606,5 +618,28 @@ func TestWordTable(t *testing.T) {
 	b.Reset()
 	if err := variantTable(&b, "#", vs[2:], func(v api.Variant) *int { return v.Index }); err != nil || strings.Contains(b.String(), "Words") {
 		t.Errorf("unexplained variants print words: %q", b.String())
+	}
+}
+
+func TestStartJob(t *testing.T) {
+	fastPoll(t)
+	srv, seen := ctJobServer(t, ctJob("completed", ""))
+	c := &api.Client{Key: "k", BaseURL: srv.URL}
+	cmd := newJobCmd(&globalFlags{})
+	cmd.SetContext(context.Background())
+	var errb bytes.Buffer
+	cmd.SetErr(&errb)
+	running := ctJob("running", "")
+	job, raw, err := startJob(cmd, waitFlags{timeout: time.Minute}, c, func(int) (*api.Response[api.Job], error) {
+		return &api.Response[api.Job]{Header: http.Header{"X-Pmdk-Credits-Charged": {"2"}}, Raw: []byte(running), Value: api.Job{ID: testJobID, Status: api.JobRunning}}, nil
+	})
+	if err != nil || job.Status != api.JobCompleted || !strings.Contains(string(raw), "completed") || len(*seen) != 1 {
+		t.Errorf("job %+v raw %s err %v requests %d", job, raw, err, len(*seen))
+	}
+	if !strings.Contains(errb.String(), "Credits charged 2") {
+		t.Errorf("stderr %q", errb.String())
+	}
+	if _, _, err := startJob(cmd, waitFlags{}, c, func(int) (*api.Response[api.Job], error) { return nil, errors.New("boom") }); err == nil {
+		t.Error("start error lost")
 	}
 }

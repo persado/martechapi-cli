@@ -196,3 +196,13 @@ func (c *Client) DownloadAsset(ctx context.Context, id string) (*http.Response, 
 	return c.Do(ctx, Request{Method: http.MethodGet, Path: "/v1/asset/retrieve",
 		Query: url.Values{"id": {id}, "stream": {"true"}}})
 }
+
+// Compliance checks text copy against the advertising rules of one market.
+func (c *Client) Compliance(ctx context.Context, r *ComplianceRequest) (*Response[ComplianceResponse], error) {
+	return call[ComplianceResponse](ctx, c, http.MethodPost, "/v1/compliance", nil, r, false)
+}
+
+// ComplianceCreative starts a compliance_creative job for an image or PDF asset.
+func (c *Client) ComplianceCreative(ctx context.Context, r *ComplianceCreativeRequest, wait int) (*Response[Job], error) {
+	return call[Job](ctx, c, http.MethodPost, "/v1/compliance/creative", waitQuery(wait), r, false)
+}
