@@ -161,7 +161,7 @@ func TestJSONEndpoints(t *testing.T) {
 		{
 			name: "list assets default", reply: `{"assets":[{"id":"x"}],"nextCursor":"n"}`, method: "GET", path: "/v1/asset/list",
 			call: func(c *Client) (int, json.RawMessage, error) {
-				r, err := c.ListAssets(ctx, 0, "")
+				r, err := c.ListAssets(ctx, AssetQuery{})
 				if err != nil {
 					return 0, nil, err
 				}
@@ -174,7 +174,18 @@ func TestJSONEndpoints(t *testing.T) {
 		{
 			name: "list assets limit cursor", reply: `{}`, method: "GET", path: "/v1/asset/list", query: url.Values{"limit": {"5"}, "cursor": {"c 1"}},
 			call: func(c *Client) (int, json.RawMessage, error) {
-				r, err := c.ListAssets(ctx, 5, "c 1")
+				r, err := c.ListAssets(ctx, AssetQuery{Limit: 5, Cursor: "c 1"})
+				if err != nil {
+					return 0, nil, err
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "list assets bucket and root folder", reply: `{}`, method: "GET", path: "/v1/asset/list", query: url.Values{"bucket": {"brand_guidelines"}, "folder": {""}},
+			call: func(c *Client) (int, json.RawMessage, error) {
+				root := ""
+				r, err := c.ListAssets(ctx, AssetQuery{Bucket: "brand_guidelines", Folder: &root})
 				if err != nil {
 					return 0, nil, err
 				}

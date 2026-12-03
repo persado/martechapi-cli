@@ -80,8 +80,9 @@ unless you mean to. To save the file, use "persadomapicli asset download".`,
 
 func renderAssetURL(w io.Writer, a *api.AssetURL) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintf(tw, "ID\t%s\nFilename\t%s\nType\t%s\nSize\t%d\nVersion\t%d\nExpires\t%s\nURL\t%s\nURL expires\t%s\n",
-		a.ID, a.Filename, a.MimeType, a.Size, a.Version, a.ExpiresAt, a.URL, truncSeconds(a.URLExpiresAt))
+	_, _ = fmt.Fprintf(tw, "ID\t%s\nBucket\t%s\nPath\t%s\nFilename\t%s\nType\t%s\nSize\t%d\nVersion\t%d\nVisibility\t%s\nPermalink\t%s\nExpires\t%s\nURL\t%s\nURL expires\t%s\n",
+		a.ID, dashIfEmpty(a.Bucket), dashIfEmpty(a.Path), a.Filename, a.MimeType, a.Size, a.Version, dashIfEmpty(a.Visibility),
+		orDash(a.Permalink, "%s"), a.ExpiresAt, a.URL, truncSeconds(a.URLExpiresAt))
 	return tw.Flush()
 }
 

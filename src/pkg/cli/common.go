@@ -364,6 +364,37 @@ func (a *accountFlags) apply(cmd *cobra.Command, channel, display *string, acc *
 	}
 }
 
+// piiFlag registers --pii-check on cmd.
+func piiFlag(cmd *cobra.Command, v *bool) {
+	cmd.Flags().BoolVar(v, "pii-check", false, "run the personal-data check on the copy and refuse the request if it finds any (piiCheck)")
+}
+
+// applyPII sets dst from --pii-check when the user gave the flag.
+func applyPII(cmd *cobra.Command, dst *bool, v bool) {
+	if cmd.Flags().Changed("pii-check") {
+		*dst = v
+	}
+}
+
+// piiHelp documents piiCheck in a template.
+const piiHelp = "piiCheck: true runs the personal-data check and refuses the request if it finds any (default false)."
+
+// Credit headers of the run endpoints; sent only for keys with a credit quota.
+const (
+	headerCreditsCharged   = "X-PMDK-Credits-Charged"
+	headerCreditsRemaining = "X-PMDK-Credits-Remaining"
+)
+
+// printCredits writes the credits a call was charged and has left on w, when
+// the server sent them.
+func printCredits(w io.Writer, h http.Header) {
+	charged, remaining := h.Get(headerCreditsCharged), h.Get(headerCreditsRemaining)
+	if charged == "" && remaining == "" {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "Credits charged %s, remaining %s\n", orDefault(charged, "-"), orDefault(remaining, "-"))
+}
+
 // printJSON writes raw indented.
 func printJSON(w io.Writer, raw []byte) error {
 	var out bytes.Buffer
@@ -382,6 +413,14 @@ func orDash[T any](v *T, format string) string {
 		return "-"
 	}
 	return fmt.Sprintf(format, *v)
+}
+
+// dashIfEmpty shows an empty value as "-".
+func dashIfEmpty(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func orDefault(v, def string) string {

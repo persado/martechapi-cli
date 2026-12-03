@@ -14,12 +14,13 @@ func newScoreCmd(g *globalFlags) *cobra.Command {
 		variants []string
 		file     string
 		edit     bool
+		pii      bool
 	)
 	cmd := &cobra.Command{
 		Use:   "score",
 		Short: "Score 1 to 4 variants of copy (POST /v1/score)",
-		Long: fmt.Sprintf(`Score 1 to %d variants of marketing copy for predicted performance, brand fit
-and compliance risk.
+		Long: fmt.Sprintf(`Score 1 to %d variants of marketing copy for predicted performance and
+compliance risk. --pii-check refuses copy that holds personal data.
 
 Give each variant with --variant: plain text for the channel's text touchpoint,
 or a JSON object of touchpoints for multi-part channels, such as
@@ -41,6 +42,7 @@ The run is a job. By default the command waits for it and prints the scores;
 				}
 			}
 			acc.apply(cmd, &req.Channel, &req.DisplayChannel, &req.Account)
+			applyPII(cmd, &req.PIICheck, pii)
 			if cmd.Flags().Changed("variant") {
 				req.Variants = nil
 				for _, v := range variants {
@@ -58,25 +60,14 @@ The run is a job. By default the command waits for it and prints the scores;
 			if err != nil {
 				return err
 			}
-			wait := api.MaxWaitSeconds
-			if w.async {
-				wait = 0
-			}
-			resp, err := c.Score(cmd.Context(), req, wait)
-			if err != nil {
-				return err
-			}
-			job, raw := &resp.Value, []byte(resp.Raw)
-			if !w.async && !job.Done() {
-				if job, raw, err = waitJob(cmd.Context(), c, job, w.timeout, cmd.ErrOrStderr()); err != nil {
-					return err
-				}
-			}
-			return printJob(cmd.OutOrStdout(), g.output, job, raw)
+			return runJob(cmd, g, w, c, func(wait int) (*api.Response[api.Job], error) {
+				return c.Score(cmd.Context(), req, wait)
+			})
 		},
 	}
 	acc.register(cmd)
 	w.register(cmd, true)
+	piiFlag(cmd, &pii)
 	f := cmd.Flags()
 	f.StringArrayVarP(&variants, "variant", "v", nil, "a variant: plain text, or a JSON object of touchpoints (repeat for up to 4)")
 	f.StringVarP(&file, "file", "f", "", "read the JSON request from this file (- for stdin)")
@@ -94,8 +85,10 @@ func scoreTemplate(r *api.ScoreRequest) string {
 	}
 	help := append([]string{
 		fmt.Sprintf("Score 1 to %d variants. Each variant maps touchpoint keys to copy.", api.MaxScoreVariants),
+		piiHelp,
 	}, accountHelp()...)
 	return template(help, object{
+		{"piiCheck", r.PIICheck},
 		{"channel", orDefault(r.Channel, api.DefaultChannel)},
 		{"displayChannel", r.DisplayChannel},
 		{"account", accountTemplate(r.Account)},

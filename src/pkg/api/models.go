@@ -1,7 +1,5 @@
 package api
 
-import "encoding/json"
-
 // Account describes the brand the copy is for. It does not choose the billed
 // account; the API key does.
 type Account struct {
@@ -18,6 +16,7 @@ type Touchpoints map[string]string
 
 // ScoreRequest is the body of POST /v1/score.
 type ScoreRequest struct {
+	PIICheck       bool          `json:"piiCheck,omitempty"`
 	Channel        string        `json:"channel,omitempty"`
 	DisplayChannel string        `json:"displayChannel,omitempty"`
 	Account        Account       `json:"account"`
@@ -26,25 +25,15 @@ type ScoreRequest struct {
 
 // OptimizeRequest is the body of POST /v1/optimize.
 type OptimizeRequest struct {
+	PIICheck        bool           `json:"piiCheck,omitempty"`
 	Channel         string         `json:"channel,omitempty"`
 	DisplayChannel  string         `json:"displayChannel,omitempty"`
 	Account         Account        `json:"account"`
-	Brand           *Brand         `json:"brand,omitempty"`
 	Generation      *Generation    `json:"generation,omitempty"`
 	Variant         Touchpoints    `json:"variant"`
 	Context         string         `json:"context,omitempty"`
 	AlwaysUse       []string       `json:"alwaysUse,omitempty"`
 	CharacterLimits map[string]int `json:"characterLimits,omitempty"`
-}
-
-// Brand holds the generator's style guidelines, exclusions and limits. The
-// guideline sections are free-form and are sent unchanged.
-type Brand struct {
-	StyleSetName                 string                     `json:"styleSetName,omitempty"`
-	ExclusionList                []string                   `json:"exclusionList,omitempty"`
-	StyleGuidelines              map[string]json.RawMessage `json:"styleGuidelines,omitempty"`
-	StyleGuidelinesPerTouchpoint map[string]json.RawMessage `json:"styleGuidelinesPerTouchpoint,omitempty"`
-	CharacterLimits              map[string]int             `json:"characterLimits,omitempty"`
 }
 
 // Generation holds the generation settings. ContentSeedingEnabled is always
@@ -56,6 +45,7 @@ type Generation struct {
 
 // PerformanceRequest is the body of POST /v1/performance.
 type PerformanceRequest struct {
+	PIICheck       bool          `json:"piiCheck,omitempty"`
 	Channel        string        `json:"channel,omitempty"`
 	DisplayChannel string        `json:"displayChannel,omitempty"`
 	Account        Account       `json:"account"`
@@ -64,6 +54,7 @@ type PerformanceRequest struct {
 
 // UpliftRequest is the body of POST /v1/uplift.
 type UpliftRequest struct {
+	PIICheck           bool        `json:"piiCheck,omitempty"`
 	Channel            string      `json:"channel,omitempty"`
 	DisplayChannel     string      `json:"displayChannel,omitempty"`
 	Account            Account     `json:"account"`
@@ -122,11 +113,26 @@ type Variant struct {
 	Text            string            `json:"text"`
 	Performance     *int              `json:"performance"`
 	PerformanceBand *string           `json:"performanceBand"`
-	BrandAlignment  *int              `json:"brandAlignment"`
-	BrandRationale  *string           `json:"brandRationale"`
 	Compliance      *Compliance       `json:"compliance"`
 	Emotions        []string          `json:"emotions"`
 	Descriptors     []string          `json:"descriptors"`
+	// WordAttribution lists the words that moved the score, per touchpoint.
+	// When it is null, WordAttributionState says why (none or unavailable).
+	WordAttribution      []WordAttribution `json:"wordAttribution"`
+	WordAttributionState string            `json:"wordAttributionState"`
+}
+
+// WordAttribution is the picked words of one touchpoint.
+type WordAttribution struct {
+	Touchpoint string             `json:"touchpoint"`
+	Words      []WordContribution `json:"words"`
+}
+
+// WordContribution is one word that raised or lowered a score.
+type WordContribution struct {
+	Word     string `json:"word"`
+	Polarity string `json:"polarity"`
+	Strength string `json:"strength"`
 }
 
 // Compliance is a variant's compliance check.
@@ -154,6 +160,7 @@ type PerformanceResponse struct {
 	LocaleSource     string              `json:"localeSource"`
 	ClientModel      bool                `json:"clientModel"`
 	Results          []PerformanceResult `json:"results"`
+	Notice           *Notice             `json:"notice"`
 }
 
 // PerformanceResult is the prediction for one variant.
@@ -225,6 +232,9 @@ type AssetMetadata struct {
 	ExpiresInDays int               `json:"expiresInDays,omitempty"`
 	Owner         string            `json:"owner,omitempty"`
 	Attributes    map[string]string `json:"attributes,omitempty"`
+	Path          string            `json:"path,omitempty"`
+	Bucket        string            `json:"bucket,omitempty"`
+	Visibility    string            `json:"visibility,omitempty"`
 }
 
 // Asset is one stored file.
@@ -237,6 +247,10 @@ type Asset struct {
 	CreatedAt  string            `json:"createdAt"`
 	ExpiresAt  string            `json:"expiresAt"`
 	Attributes map[string]string `json:"attributes"`
+	Path       string            `json:"path"`
+	Bucket     string            `json:"bucket"`
+	Visibility string            `json:"visibility"`
+	Permalink  *string           `json:"permalink"`
 }
 
 // AssetList is one page of GET /v1/asset/list.
@@ -247,12 +261,16 @@ type AssetList struct {
 
 // AssetURL is the answer of GET /v1/asset/retrieve without streaming.
 type AssetURL struct {
-	ID           string `json:"id"`
-	URL          string `json:"url"`
-	URLExpiresAt string `json:"urlExpiresAt"`
-	Filename     string `json:"filename"`
-	MimeType     string `json:"mimeType"`
-	Size         int64  `json:"size"`
-	Version      int    `json:"version"`
-	ExpiresAt    string `json:"expiresAt"`
+	ID           string  `json:"id"`
+	URL          string  `json:"url"`
+	URLExpiresAt string  `json:"urlExpiresAt"`
+	Filename     string  `json:"filename"`
+	MimeType     string  `json:"mimeType"`
+	Size         int64   `json:"size"`
+	Version      int     `json:"version"`
+	ExpiresAt    string  `json:"expiresAt"`
+	Path         string  `json:"path"`
+	Bucket       string  `json:"bucket"`
+	Visibility   string  `json:"visibility"`
+	Permalink    *string `json:"permalink"`
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -592,5 +593,51 @@ func TestOneLine(t *testing.T) {
 		if got := oneLine(tc.in); got != tc.want {
 			t.Errorf("oneLine(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestPrintCredits(t *testing.T) {
+	for _, tt := range []struct {
+		charged, remaining, want string
+	}{
+		{"", "", ""},
+		{"5", "95", "Credits charged 5, remaining 95\n"},
+		{"", "7", "Credits charged -, remaining 7\n"},
+	} {
+		h := http.Header{}
+		if tt.charged != "" {
+			h.Set(headerCreditsCharged, tt.charged)
+		}
+		if tt.remaining != "" {
+			h.Set(headerCreditsRemaining, tt.remaining)
+		}
+		var b bytes.Buffer
+		printCredits(&b, h)
+		if b.String() != tt.want {
+			t.Errorf("printCredits(%q, %q) = %q, want %q", tt.charged, tt.remaining, b.String(), tt.want)
+		}
+	}
+}
+
+func TestApplyPII(t *testing.T) {
+	var v, dst bool
+	cmd := &cobra.Command{}
+	piiFlag(cmd, &v)
+	applyPII(cmd, &dst, true)
+	if dst {
+		t.Error("set without the flag")
+	}
+	if err := cmd.Flags().Parse([]string{"--pii-check"}); err != nil {
+		t.Fatal(err)
+	}
+	applyPII(cmd, &dst, v)
+	if !dst {
+		t.Error("not set with the flag")
+	}
+}
+
+func TestDashIfEmpty(t *testing.T) {
+	if dashIfEmpty("") != "-" || dashIfEmpty("x") != "x" {
+		t.Error("dashIfEmpty")
 	}
 }

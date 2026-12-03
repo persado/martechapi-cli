@@ -148,6 +148,7 @@ func runJob(cmd *cobra.Command, g *globalFlags, w waitFlags, c *api.Client, star
 	if err != nil {
 		return err
 	}
+	printCredits(cmd.ErrOrStderr(), resp.Header)
 	job, raw := &resp.Value, []byte(resp.Raw)
 	if !w.async && !job.Done() {
 		if job, raw, err = waitJob(cmd.Context(), c, job, w.timeout, cmd.ErrOrStderr()); err != nil {
@@ -230,7 +231,7 @@ func variantTable(w io.Writer, numHeader string, vs []api.Variant, num func(api.
 		lead = func(v api.Variant) string { return orDash(num(v), "%d") + "\t" }
 		leadHeader = numHeader + "\t"
 	}
-	_, _ = fmt.Fprintf(tw, "%sPerformance\tBand\tBrand fit\tCompliance\tText\n", leadHeader)
+	_, _ = fmt.Fprintf(tw, "%sPerformance\tBand\tCompliance\tText\n", leadHeader)
 	for _, v := range vs {
 		compliance := "-"
 		if v.Compliance != nil {
@@ -239,8 +240,48 @@ func variantTable(w io.Writer, numHeader string, vs []api.Variant, num func(api.
 				compliance = v.Compliance.State
 			}
 		}
-		_, _ = fmt.Fprintf(tw, "%s%s\t%s\t%s\t%s\t%s\n", lead(v), orDash(v.Performance, "%d"),
-			orDash(v.PerformanceBand, "%s"), orDash(v.BrandAlignment, "%d/5"), compliance, oneLine(v.Text))
+		_, _ = fmt.Fprintf(tw, "%s%s\t%s\t%s\t%s\n", lead(v), orDash(v.Performance, "%d"),
+			orDash(v.PerformanceBand, "%s"), compliance, oneLine(v.Text))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	return wordTable(w, numHeader, vs, num)
+}
+
+// wordTable lists the words that moved each variant's score, when the server
+// explained any variant. A variant without words shows why (none or unavailable).
+func wordTable(w io.Writer, numHeader string, vs []api.Variant, num func(api.Variant) *int) error {
+	explained := slices.ContainsFunc(vs, func(v api.Variant) bool {
+		return len(v.WordAttribution) > 0 || v.WordAttributionState != ""
+	})
+	if !explained {
+		return nil
+	}
+	_, _ = fmt.Fprintln(w, "\nWords (+ raised, - lowered the score)")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	lead, leadHeader := func(api.Variant) string { return "" }, ""
+	if num != nil {
+		lead = func(v api.Variant) string { return orDash(num(v), "%d") + "\t" }
+		leadHeader = numHeader + "\t"
+	}
+	_, _ = fmt.Fprintf(tw, "%sTouchpoint\tWords\n", leadHeader)
+	for _, v := range vs {
+		if len(v.WordAttribution) == 0 {
+			_, _ = fmt.Fprintf(tw, "%s-\t%s\n", lead(v), orDefault(v.WordAttributionState, "-"))
+			continue
+		}
+		for _, wa := range v.WordAttribution {
+			words := make([]string, 0, len(wa.Words))
+			for _, wc := range wa.Words {
+				sign := "+"
+				if wc.Polarity == "negative" {
+					sign = "-"
+				}
+				words = append(words, fmt.Sprintf("%s%s (%s)", sign, wc.Word, wc.Strength))
+			}
+			_, _ = fmt.Fprintf(tw, "%s%s\t%s\n", lead(v), wa.Touchpoint, strings.Join(words, ", "))
+		}
 	}
 	return tw.Flush()
 }

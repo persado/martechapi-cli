@@ -62,7 +62,11 @@ const (
 	MaxAssetAttributes     = 20
 	MaxAssetListLimit      = 200
 	MaxExpiresInDays       = 90
+	MaxAssetPathLength     = 512
 )
+
+// Visibilities are the values of an asset's visibility.
+var Visibilities = []string{"public", "private"}
 
 var (
 	countryRe   = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -70,6 +74,7 @@ var (
 	jobIDRe     = regexp.MustCompile(`^job_[0-9a-f]{32}$`)
 	uuidRe      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	attrKeyRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	bucketKeyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	reservedKey = []string{"filename", "content-type", "owner", "objectId", "version", "contentLength", "expiresAt"}
 )
 
@@ -194,17 +199,6 @@ func (r *OptimizeRequest) Validate() error {
 		c.length(fmt.Sprintf("alwaysUse[%d]", i), t, 1, MaxAlwaysUseLength)
 	}
 	c.limits("characterLimits", r.CharacterLimits)
-	if b := r.Brand; b != nil {
-		if b.StyleSetName != "" {
-			c.length("brand.styleSetName", b.StyleSetName, 1, 256)
-		}
-		for i, e := range b.ExclusionList {
-			if strings.TrimSpace(e) == "" {
-				c.add(fmt.Sprintf("brand.exclusionList[%d]", i), "must not be empty")
-			}
-		}
-		c.limits("brand.characterLimits", b.CharacterLimits)
-	}
 	if g := r.Generation; g != nil {
 		if g.AssistantID != "" {
 			c.length("generation.assistantId", g.AssistantID, 1, 128)
@@ -274,6 +268,7 @@ func (m *AssetMetadata) Validate(maxBytes int64) error {
 	if m.ExpiresInDays != 0 && (m.ExpiresInDays < 1 || m.ExpiresInDays > MaxExpiresInDays) {
 		c.add("expiresInDays", "must be 1 to %d", MaxExpiresInDays)
 	}
+	c.assetPlace(m.Path, m.Bucket, m.Visibility)
 	if m.Owner != "" && !strings.Contains(m.Owner, "@") {
 		c.add("owner", "must be an e-mail address")
 	}
@@ -294,7 +289,59 @@ func (m *AssetMetadata) Validate(maxBytes int64) error {
 	return c.err()
 }
 
+// assetPlace checks the optional path, bucket and visibility of an asset.
+func (c *checker) assetPlace(path, bucket, visibility string) {
+	if path != "" {
+		c.assetPath("path", path)
+	}
+	if bucket != "" && !ValidBucketKey(bucket) {
+		c.add("bucket", "%q is not a bucket key: 1 to 63 of a-z, 0-9, '_' and '-', starting with a letter or digit", bucket)
+	}
+	if visibility != "" {
+		c.oneOf("visibility", visibility, Visibilities)
+	}
+}
+
+// assetPath checks a path or folder: at most 512 characters, no control
+// character, no leading "/", and no "..", "." or empty segment.
+func (c *checker) assetPath(field, p string) {
+	if n := utf8.RuneCountInString(p); n > MaxAssetPathLength {
+		c.add(field, "must be at most %d characters (got %d)", MaxAssetPathLength, n)
+		return
+	}
+	if strings.ContainsFunc(p, isControl) {
+		c.add(field, "must not contain control characters")
+		return
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			c.add(field, "%q must be segments separated by single '/', with no leading or trailing '/' and no '.' or '..' segment, such as campaigns/q4/brief.pdf", p)
+			return
+		}
+	}
+}
+
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
+
+// ValidateAssetPlace checks the optional path, bucket and visibility of an
+// asset update or list filter. An empty folder means the root folder.
+func ValidateAssetPlace(path, bucket, visibility string) error {
+	var c checker
+	c.assetPlace(path, bucket, visibility)
+	return c.err()
+}
+
+// ValidateFolder checks a folder filter; "" (the root folder) is valid.
+func ValidateFolder(folder string) error {
+	var c checker
+	if folder != "" {
+		c.assetPath("folder", folder)
+	}
+	return c.err()
+}
+
+// ValidBucketKey reports whether key has the bucket key format.
+func ValidBucketKey(key string) bool { return bucketKeyRe.MatchString(key) }
 
 // ValidJobID reports whether id has the job id format job_<32 hex digits>.
 func ValidJobID(id string) bool { return jobIDRe.MatchString(id) }

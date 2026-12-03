@@ -115,13 +115,6 @@ func touchpointText(t api.KeyLabel) string {
 	return t.Key + " (" + t.Label + ")"
 }
 
-func dashIfEmpty(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
-}
-
 func dashIfZero(n int) string {
 	if n == 0 {
 		return "-"

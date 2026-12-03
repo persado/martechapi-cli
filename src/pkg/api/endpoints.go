@@ -17,6 +17,7 @@ import (
 // exactly what the server sent.
 type Response[T any] struct {
 	Status int
+	Header http.Header
 	Raw    json.RawMessage
 	Value  T
 }
@@ -43,7 +44,7 @@ func do[T any](ctx context.Context, c *Client, r Request) (*Response[T], error) 
 	if err != nil {
 		return nil, fmt.Errorf("read %s response: %w", r.Path, err)
 	}
-	out := &Response[T]{Status: resp.StatusCode, Raw: raw}
+	out := &Response[T]{Status: resp.StatusCode, Header: resp.Header, Raw: raw}
 	if err := json.Unmarshal(raw, &out.Value); err != nil {
 		return nil, fmt.Errorf("decode %s response: %w", r.Path, err)
 	}
@@ -92,14 +93,30 @@ func (c *Client) Version(ctx context.Context) (*Response[VersionInfo], error) {
 	return call[VersionInfo](ctx, c, http.MethodGet, "/version", nil, nil, true)
 }
 
-// ListAssets reads one page of assets, newest first. limit 0 uses the server default.
-func (c *Client) ListAssets(ctx context.Context, limit int, cursor string) (*Response[AssetList], error) {
+// AssetQuery selects a page of GET /v1/asset/list. Limit 0 uses the server
+// default. An empty Bucket lists every bucket. A nil Folder lists every
+// folder; a pointer to "" lists the root folder only.
+type AssetQuery struct {
+	Limit  int
+	Cursor string
+	Bucket string
+	Folder *string
+}
+
+// ListAssets reads one page of assets, newest first.
+func (c *Client) ListAssets(ctx context.Context, aq AssetQuery) (*Response[AssetList], error) {
 	q := url.Values{}
-	if limit > 0 {
-		q.Set("limit", strconv.Itoa(limit))
+	if aq.Limit > 0 {
+		q.Set("limit", strconv.Itoa(aq.Limit))
 	}
-	if cursor != "" {
-		q.Set("cursor", cursor)
+	if aq.Cursor != "" {
+		q.Set("cursor", aq.Cursor)
+	}
+	if aq.Bucket != "" {
+		q.Set("bucket", aq.Bucket)
+	}
+	if aq.Folder != nil {
+		q.Set("folder", *aq.Folder)
 	}
 	return call[AssetList](ctx, c, http.MethodGet, "/v1/asset/list", q, nil, false)
 }

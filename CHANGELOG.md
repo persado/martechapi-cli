@@ -2,6 +2,28 @@
 
 All notable changes to this project are recorded here, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html); AGENTS.md Rule 8 sets when each part changes.
 
+## [0.2.0] — 2026-12-03
+
+Brings the CLI to the production API as of pmcp 0.80.172 (spec date 2026-12-02). Plan: `MARTECH_UPD_DEC3.md`.
+
+### Added
+
+- **asset:** `asset create` takes `--bucket`, `--path` (one file), `--folder` (several files) and `--visibility public|private`. A relative file path with directories, such as `campaigns/q4/brief.pdf`, is sent as the asset's `path`; an absolute path or one with `..` sends no path.
+- **asset:** `asset list` takes `--bucket` and `--folder` (`--folder ""` lists the root folder). `asset list` and `asset get` show the bucket, path, visibility and, in `asset get`, the public permalink.
+- **score, optimize, performance, uplift:** `--pii-check` asks the server to refuse copy that holds personal data (`piiCheck`). The `--edit` templates carry `piiCheck`.
+- **score, optimize, performance, uplift:** when the key has a credit quota, the credits charged and remaining (`X-PMDK-Credits-Charged`, `X-PMDK-Credits-Remaining`) are printed on stderr.
+- **job, score, optimize:** a `Words` table lists the words that raised (`+`) or lowered (`-`) each variant's score, with their strength, or why none are listed (`none`, `unavailable`).
+- **performance:** a `notice` such as `sample_content` is printed.
+
+### Changed
+
+- **asset:** `asset create` stores the file's base name as `filename`; the directories go into `path`. Before, the relative path was the file name. The upload table's last column is `Location` (`bucket:path`).
+
+### Removed
+
+- **optimize:** `--brand-file`, `--style-set`, `--exclude` and `--brand-char-limit`, and the `brand` object of the request. The API no longer documents `brand` (pmcp SEN-37715). A `--file` request that still holds `brand` fails locally as an unknown field.
+- **job, score, optimize:** the `Brand fit` column; the API no longer returns brand scores.
+
 ## [0.1.5] — 2026-11-18
 
 ### Added

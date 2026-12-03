@@ -25,7 +25,7 @@ func TestAssetGet(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":{"code":"not_found","message":"asset not found"}}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"id":"` + testAssetID + `","url":"https://files.example/x","urlExpiresAt":"2030-01-02T03:04:05.123456789Z","filename":"a/b.pdf","mimeType":"application/pdf","size":12,"version":1,"expiresAt":"E"}`))
+		_, _ = w.Write([]byte(`{"id":"` + testAssetID + `","url":"https://files.example/x","urlExpiresAt":"2030-01-02T03:04:05.123456789Z","filename":"a/b.pdf","mimeType":"application/pdf","size":12,"version":1,"expiresAt":"E","path":"c/q4/b.pdf","bucket":"brand_guidelines","visibility":"public","permalink":"https://p/x"}`))
 	}))
 	defer srv.Close()
 	base := []string{"--base-url", srv.URL, "--api-key", "pmk_test", "asset", "get"}
@@ -37,7 +37,7 @@ func TestAssetGet(t *testing.T) {
 		wantOut  []string
 		wantErr  string
 	}{
-		{"text", []string{testAssetID}, 0, []string{"2030-01-02T03:04:05Z", "URL  ", "https://files.example/x", "URL expires", "b.pdf"}, "anyone with this URL can read the file"},
+		{"text", []string{testAssetID}, 0, []string{"2030-01-02T03:04:05Z", "URL  ", "https://files.example/x", "URL expires", "b.pdf", "brand_guidelines", "c/q4/b.pdf", "public", "https://p/x"}, "anyone with this URL can read the file"},
 		{"json", []string{testAssetID, "-o", "json"}, 0, []string{`"urlExpiresAt": "2030-01-02T03:04:05.123456789Z"`}, "anyone with this URL"},
 		{"bad id", []string{"nope"}, 1, nil, "not an asset id"},
 		{"no id", nil, 1, nil, "not an asset id"},

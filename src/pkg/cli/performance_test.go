@@ -94,3 +94,23 @@ func TestRenderPerformance(t *testing.T) {
 		t.Errorf("empty model not dashed: %q", out.String())
 	}
 }
+
+func TestPerformancePIINoticeCredits(t *testing.T) {
+	var gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.Header().Set(headerCreditsCharged, "1")
+		w.Header().Set(headerCreditsRemaining, "99")
+		_, _ = w.Write([]byte(`{"resolvedLanguage":"en","localeSource":"default","clientModel":false,"results":[],"notice":{"code":"sample_content","message":"sample"}}`))
+	}))
+	defer srv.Close()
+	code, out, errb := runCLI("--api-key", "k", "--base-url", srv.URL, "performance", "-a", "Acme", "-v", "Hi", "--pii-check")
+	if code != 0 || !strings.Contains(gotBody, `"piiCheck":true`) || !strings.Contains(out, "sample_content: sample") ||
+		!strings.Contains(errb, "Credits charged 1, remaining 99") {
+		t.Errorf("exit %d body %s out %q err %q", code, gotBody, out, errb)
+	}
+	if _, _, _ = runCLI("--api-key", "k", "--base-url", srv.URL, "performance", "-a", "Acme", "-v", "Hi"); strings.Contains(gotBody, "piiCheck") {
+		t.Errorf("piiCheck sent without the flag: %s", gotBody)
+	}
+}

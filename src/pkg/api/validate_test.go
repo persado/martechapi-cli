@@ -193,18 +193,6 @@ func TestOptimizeRequestValidate(t *testing.T) {
 		{"character limits sorted", func(r *OptimizeRequest) {
 			r.CharacterLimits = map[string]int{"b": 70000, "a": 0}
 		}, []string{"characterLimits.a", "characterLimits.b"}},
-		{"empty brand", func(r *OptimizeRequest) { r.Brand = &Brand{} }, nil},
-		{"brand style set name", func(r *OptimizeRequest) { r.Brand = &Brand{StyleSetName: "Acme style"} }, nil},
-		{"blank brand style set name", func(r *OptimizeRequest) { r.Brand = &Brand{StyleSetName: "   "} }, []string{"brand.styleSetName"}},
-		{"brand style set name 257 runes", func(r *OptimizeRequest) {
-			r.Brand = &Brand{StyleSetName: strings.Repeat("s", 257)}
-		}, []string{"brand.styleSetName"}},
-		{"brand exclusion list", func(r *OptimizeRequest) {
-			r.Brand = &Brand{ExclusionList: []string{"", "  ", "ok"}}
-		}, []string{"brand.exclusionList[0]", "brand.exclusionList[1]"}},
-		{"brand character limit", func(r *OptimizeRequest) {
-			r.Brand = &Brand{CharacterLimits: map[string]int{"x": 0}}
-		}, []string{"brand.characterLimits.x"}},
 		{"generation without assistant", func(r *OptimizeRequest) { t := true; r.Generation = &Generation{ContentSeedingEnabled: &t} }, nil},
 		{"generation without seeding flag", func(r *OptimizeRequest) { r.Generation = &Generation{AssistantID: "a"} }, []string{"generation.contentSeedingEnabled"}},
 		{"generation assistant 128 runes", func(r *OptimizeRequest) {
@@ -297,6 +285,21 @@ func TestAssetMetadataValidate(t *testing.T) {
 		{"mime type slash only", 0, func(m *AssetMetadata) { m.MimeType = "/" }, []string{"mimeType"}},
 		{"mime type empty subtype", 0, func(m *AssetMetadata) { m.MimeType = "text/" }, []string{"mimeType"}},
 		{"mime type with newline", 0, func(m *AssetMetadata) { m.MimeType = "application/pdf\n" }, []string{"mimeType"}},
+		{"path bucket visibility", 0, func(m *AssetMetadata) {
+			m.Path, m.Bucket, m.Visibility = "campaigns/q4/brief.pdf", "brand_guidelines", "public"
+		}, nil},
+		{"path 512 runes", 0, func(m *AssetMetadata) { m.Path = strings.Repeat("é", 512) }, nil},
+		{"path 513 runes", 0, func(m *AssetMetadata) { m.Path = strings.Repeat("é", 513) }, []string{"path"}},
+		{"path leading slash", 0, func(m *AssetMetadata) { m.Path = "/a/b" }, []string{"path"}},
+		{"path trailing slash", 0, func(m *AssetMetadata) { m.Path = "a/b/" }, []string{"path"}},
+		{"path empty segment", 0, func(m *AssetMetadata) { m.Path = "a//b" }, []string{"path"}},
+		{"path dot segment", 0, func(m *AssetMetadata) { m.Path = "a/./b" }, []string{"path"}},
+		{"path dot-dot segment", 0, func(m *AssetMetadata) { m.Path = "a/../b" }, []string{"path"}},
+		{"path control character", 0, func(m *AssetMetadata) { m.Path = "a\tb" }, []string{"path"}},
+		{"bucket upper case", 0, func(m *AssetMetadata) { m.Bucket = "Brand" }, []string{"bucket"}},
+		{"bucket leading dash", 0, func(m *AssetMetadata) { m.Bucket = "-b" }, []string{"bucket"}},
+		{"bucket 64 characters", 0, func(m *AssetMetadata) { m.Bucket = strings.Repeat("b", 64) }, []string{"bucket"}},
+		{"visibility unknown", 0, func(m *AssetMetadata) { m.Visibility = "shared" }, []string{"visibility"}},
 		{"zero length", 0, func(m *AssetMetadata) { m.Length = 0 }, []string{"length"}},
 		{"negative length", 0, func(m *AssetMetadata) { m.Length = -1 }, []string{"length"}},
 		{"length at limit", 100, func(m *AssetMetadata) { m.Length = 100 }, nil},
@@ -613,5 +616,16 @@ func TestValidAssetID(t *testing.T) {
 				t.Errorf("ValidAssetID(%q) = %v, want %v", tc.id, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestValidBucketKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		"default": true, "brand_guidelines": true, "q4-2026": true, "0": true, strings.Repeat("a", 63): true,
+		"": false, "_a": false, "-a": false, "A": false, "a b": false, "a.b": false, strings.Repeat("a", 64): false,
+	} {
+		if got := ValidBucketKey(key); got != want {
+			t.Errorf("ValidBucketKey(%q) = %v, want %v", key, got, want)
+		}
 	}
 }

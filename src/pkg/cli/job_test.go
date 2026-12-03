@@ -59,7 +59,7 @@ func ctJob(status, extra string) string {
 }
 
 const ctCompletedResult = `"result":{"complete":true,"brand":"Acme","channel":"EMAIL_SUBJECT","variants":[` +
-	`{"index":1,"text":"Hello\nworld","performance":80,"performanceBand":"HIGH","brandAlignment":4,"compliance":{"risk":"LOW","state":"done"}},` +
+	`{"index":1,"text":"Hello\nworld","performance":80,"performanceBand":"HIGH","compliance":{"risk":"LOW","state":"done"}},` +
 	`{"index":2,"text":"Second","compliance":{"state":"pending"}},{"index":3,"text":"Third"}]}`
 
 const ctOptimizedResult = `"result":{"complete":false,"brand":"Acme","channel":"SMS_EMS",` +
@@ -84,7 +84,7 @@ func TestJobCommand(t *testing.T) {
 			name:      "completed job text",
 			args:      []string{testJobID},
 			responses: []string{ctJob("completed", ctCompletedResult)},
-			wantOut:   []string{testJobID, "completed", "Acme", "Variants", "80", "HIGH", "4/5", "LOW", "Hello / world", "pending"},
+			wantOut:   []string{testJobID, "completed", "Acme", "Variants", "80", "HIGH", "LOW", "Hello / world", "pending"},
 			wantErr:   []string{"Persado Martech API"},
 			wantPaths: 1,
 		},
@@ -582,5 +582,29 @@ func TestDeref(t *testing.T) {
 	n := 7
 	if deref(nil) != 0 || deref(&n) != 7 {
 		t.Error("deref")
+	}
+}
+
+func TestWordTable(t *testing.T) {
+	one, two, three := 1, 2, 3
+	vs := []api.Variant{
+		{Index: &one, WordAttribution: []api.WordAttribution{{Touchpoint: "text", Words: []api.WordContribution{
+			{Word: "save", Polarity: "positive", Strength: "strong"}, {Word: "fee", Polarity: "negative", Strength: "light"}}}}},
+		{Index: &two, WordAttributionState: "none"},
+		{Index: &three},
+	}
+	var b strings.Builder
+	if err := variantTable(&b, "#", vs, func(v api.Variant) *int { return v.Index }); err != nil {
+		t.Fatal(err)
+	}
+	got := normalizeLines(b.String())
+	for _, want := range []string{"Words (+ raised", "1 text +save (strong), -fee (light)", "2 - none", "3 - -"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+	b.Reset()
+	if err := variantTable(&b, "#", vs[2:], func(v api.Variant) *int { return v.Index }); err != nil || strings.Contains(b.String(), "Words") {
+		t.Errorf("unexplained variants print words: %q", b.String())
 	}
 }
