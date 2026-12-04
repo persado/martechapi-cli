@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html); AGENTS.md Rule 8 sets when each part changes.
 
+## [0.2.1] — 2026-12-04
+
+### Changed
+
+- **docs:** `REMAINING_WORK_2026-12-03.md` links each server finding to its Jira bug: SEN-37787 (paid runs ignore `account.name`), SEN-37794 (`/v1/performance` returns empty `resolvedLanguage` and `localeSource`) and SEN-37774 (create ranks not ordered by performance).
+
 ## [0.2.0] — 2026-12-03
 
 Brings the CLI to the production API as of pmcp 0.80.172 (spec date 2026-12-02). Plan: `MARTECH_UPD_DEC3.md`.

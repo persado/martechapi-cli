@@ -14,6 +14,10 @@ Each MFR states the rule, the bug that prompted it and the date.
 
 ## Session log
 
+### 2026-12-04
+
+- 0.2.1: the pmcp findings are filed in Jira. `account.name` ignored on paid runs is SEN-37787 (filed by QA for staging MCP; production and REST API evidence added as a comment). `/v1/performance` empty locale fields is the new SEN-37794, reproduced again on production before filing. Search Jira for an existing MCP bug before filing a new one.
+
 ### 2026-12-03
 
 - 0.2.0 on branch `feature/prod-api-gap`, one commit per phase of `MARTECH_UPD_DEC3.md`: phase 1 (asset bucket, path and visibility, `--pii-check`, credit headers, word attribution, brand options removed), phase 2 (`asset update`, `asset delete`, `asset bucket`), phase 3 (`compliance text`, `compliance creative`, `job` by kind), phase 4 (`create`) and phase 5 (`emotions list|detect|score`). Merged into `develop` with `--no-ff`, so the branch is one landing (Rule 8).
