@@ -15,6 +15,7 @@ func newPerformanceCmd(g *globalFlags) *cobra.Command {
 		variants []string
 		file     string
 		edit     bool
+		pii      bool
 	)
 	cmd := &cobra.Command{
 		Use:   "performance",
@@ -39,6 +40,7 @@ fill the request in the built-in editor with --edit. Flags override the file.`, 
 				}
 			}
 			acc.apply(cmd, &req.Channel, &req.DisplayChannel, &req.Account)
+			applyPII(cmd, &req.PIICheck, pii)
 			if cmd.Flags().Changed("variant") {
 				req.Variants = nil
 				for _, v := range variants {
@@ -60,6 +62,7 @@ fill the request in the built-in editor with --edit. Flags override the file.`, 
 			if err != nil {
 				return err
 			}
+			printCredits(cmd.ErrOrStderr(), resp.Header)
 			if g.output == outputJSON {
 				return printJSON(cmd.OutOrStdout(), []byte(resp.Raw))
 			}
@@ -67,6 +70,7 @@ fill the request in the built-in editor with --edit. Flags override the file.`, 
 		},
 	}
 	acc.register(cmd)
+	piiFlag(cmd, &pii)
 	f := cmd.Flags()
 	f.StringArrayVarP(&variants, "variant", "v", nil, "a variant: plain text, or a JSON object of touchpoints (repeat for up to 10)")
 	f.StringVarP(&file, "file", "f", "", "read the JSON request from this file (- for stdin)")
@@ -84,8 +88,10 @@ func performanceTemplate(r *api.PerformanceRequest) string {
 	}
 	help := append([]string{
 		fmt.Sprintf("Predict the performance of 1 to %d variants. Each variant maps touchpoint keys to copy.", api.MaxPerformanceVariants),
+		piiHelp,
 	}, accountHelp()...)
 	return template(help, object{
+		{"piiCheck", r.PIICheck},
 		{"channel", orDefault(r.Channel, api.DefaultChannel)},
 		{"displayChannel", r.DisplayChannel},
 		{"account", accountTemplate(r.Account)},
@@ -95,7 +101,11 @@ func performanceTemplate(r *api.PerformanceRequest) string {
 
 func renderPerformance(w io.Writer, r *api.PerformanceResponse) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintf(tw, "Model\t%s\nLanguage\t%s\nLocale source\t%s\n\n", dashIfEmpty(r.Model), dashIfEmpty(r.ResolvedLanguage), dashIfEmpty(r.LocaleSource))
+	_, _ = fmt.Fprintf(tw, "Model\t%s\nLanguage\t%s\nLocale source\t%s\n", dashIfEmpty(r.Model), dashIfEmpty(r.ResolvedLanguage), dashIfEmpty(r.LocaleSource))
+	if n := r.Notice; n != nil {
+		_, _ = fmt.Fprintf(tw, "Notice\t%s: %s\n", n.Code, n.Message)
+	}
+	_, _ = fmt.Fprintln(tw)
 	_, _ = fmt.Fprintln(tw, "#\tPerformance (%)\tModel\tText")
 	for i, v := range r.Results {
 		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\n", i, orDash(v.Performance, "%.2f"), dashIfEmpty(v.Model), oneLine(v.Text))

@@ -17,6 +17,7 @@ func newUpliftCmd(g *globalFlags) *cobra.Command {
 		categories []string
 		file       string
 		edit       bool
+		pii        bool
 	)
 	cmd := &cobra.Command{
 		Use:   "uplift",
@@ -46,6 +47,7 @@ built-in editor with --edit. Flags override the file.`,
 				}
 			}
 			acc.apply(cmd, &req.Channel, &req.DisplayChannel, &req.Account)
+			applyPII(cmd, &req.PIICheck, pii)
 			if cmd.Flags().Changed("variant") {
 				t, err := parseVariant(variant)
 				if err != nil {
@@ -70,6 +72,7 @@ built-in editor with --edit. Flags override the file.`,
 			if err != nil {
 				return err
 			}
+			printCredits(cmd.ErrOrStderr(), resp.Header)
 			if g.output == outputJSON {
 				return printJSON(cmd.OutOrStdout(), []byte(resp.Raw))
 			}
@@ -77,6 +80,7 @@ built-in editor with --edit. Flags override the file.`,
 		},
 	}
 	acc.register(cmd)
+	piiFlag(cmd, &pii)
 	f := cmd.Flags()
 	f.StringVarP(&variant, "variant", "v", "", "the variant: plain text, or a JSON object of touchpoints")
 	f.StringArrayVar(&categories, "category", nil, "response category: "+strings.Join(api.ResponseCategories, ", ")+" (repeatable; default Click and Conversion)")
@@ -107,8 +111,10 @@ func upliftTemplate(r *api.UpliftRequest) string {
 	help := append([]string{
 		"Project the uplift of one variant. The variant maps touchpoint keys to copy.",
 		"responseCategories: any of " + strings.Join(api.ResponseCategories, ", ") + "; leave empty for Click and Conversion",
+		piiHelp,
 	}, accountHelp()...)
 	return template(help, object{
+		{"piiCheck", r.PIICheck},
 		{"channel", orDefault(r.Channel, api.DefaultChannel)},
 		{"displayChannel", r.DisplayChannel},
 		{"account", accountTemplate(r.Account)},

@@ -345,22 +345,88 @@ func TestUploadOneMissingFile(t *testing.T) {
 	}
 }
 
-func TestStoredName(t *testing.T) {
-	abs := filepath.Join(t.TempDir(), "brief.pdf")
+func TestStoredPath(t *testing.T) {
+	abs := filepath.Join(t.TempDir(), "docs", "brief.pdf")
 	tests := []struct{ in, want string }{
-		{"brief.pdf", "brief.pdf"},
+		{"brief.pdf", ""},
+		{"./brief.pdf", ""},
 		{"docs/brief.pdf", "docs/brief.pdf"},
-		{abs, "brief.pdf"},
-		{"../up/brief.pdf", "brief.pdf"},
-		{"a/../../brief.pdf", "brief.pdf"},
+		{"./docs//q4/brief.pdf", "docs/q4/brief.pdf"},
+		{abs, ""},
+		{"../up/brief.pdf", ""},
+		{"a/../../brief.pdf", ""},
 	}
 	if filepath.Separator == '\\' {
 		tests = append(tests, struct{ in, want string }{`docs\brief.pdf`, "docs/brief.pdf"})
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			if got := storedName(tt.in); got != tt.want {
-				t.Errorf("storedName(%q) = %q, want %q", tt.in, got, tt.want)
+			if got := storedPath(tt.in); got != tt.want {
+				t.Errorf("storedPath(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAssetCreatePlacement(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "q4"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	one := assetWriteFile(t, dir, "q4/a.pdf", "%PDF-1")
+	two := assetWriteFile(t, dir, "q4/b.pdf", "%PDF-2")
+	t.Chdir(dir)
+	t.Run("relative path is kept as path", func(t *testing.T) {
+		srv, got := assetServer(t)
+		code, out, errs := runCLI("asset", "create", "--base-url", srv.URL, "--api-key", "k", "q4/a.pdf")
+		if code != 0 {
+			t.Fatalf("exit %d %q", code, errs)
+		}
+		if m := (*got)[0].meta; m.Filename != "a.pdf" || m.Path != "q4/a.pdf" || m.Bucket != "" || m.Visibility != "" {
+			t.Errorf("meta %+v", m)
+		}
+		if !strings.Contains(out, "Location") {
+			t.Errorf("stdout %q", out)
+		}
+	})
+	t.Run("path bucket visibility", func(t *testing.T) {
+		srv, got := assetServer(t)
+		code, _, errs := runCLI("asset", "create", "--base-url", srv.URL, "--api-key", "k",
+			"--path", "campaigns/q4/brief.pdf", "--bucket", "brand_guidelines", "--visibility", "public", one)
+		if code != 0 {
+			t.Fatalf("exit %d %q", code, errs)
+		}
+		if m := (*got)[0].meta; m.Path != "campaigns/q4/brief.pdf" || m.Bucket != "brand_guidelines" || m.Visibility != "public" {
+			t.Errorf("meta %+v", m)
+		}
+	})
+	t.Run("folder for several files", func(t *testing.T) {
+		srv, got := assetServer(t)
+		code, _, errs := runCLI("asset", "create", "--base-url", srv.URL, "--api-key", "k", "--folder", "c/q4", one, two)
+		if code != 0 {
+			t.Fatalf("exit %d %q", code, errs)
+		}
+		if (*got)[0].meta.Path != "c/q4/a.pdf" || (*got)[1].meta.Path != "c/q4/b.pdf" {
+			t.Errorf("paths %q %q", (*got)[0].meta.Path, (*got)[1].meta.Path)
+		}
+	})
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"path with several files", []string{"--path", "a/b.pdf", one, two}, "one file only"},
+		{"path and folder", []string{"--path", "a/b.pdf", "--folder", "a", one}, "cannot be combined"},
+		{"bad bucket", []string{"--bucket", "Bad", one}, "bucket"},
+		{"bad visibility", []string{"--visibility", "shared", one}, "visibility"},
+		{"bad folder", []string{"--folder", "a/../b", one, two}, "folder"},
+		{"bad path", []string{"--path", "/abs", one}, "path"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, got := assetServer(t)
+			code, _, errs := runCLI(append([]string{"asset", "create", "--base-url", srv.URL, "--api-key", "k"}, tt.args...)...)
+			if code != 1 || len(*got) != 0 || !strings.Contains(errs, tt.want) {
+				t.Errorf("exit %d uploads %d stderr %q", code, len(*got), errs)
 			}
 		})
 	}

@@ -141,7 +141,7 @@ func TestRootHelpListsEveryCommand(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	for _, name := range []string{"version", "server-version", "catalogue", "score", "optimize", "job", "performance", "uplift", "asset"} {
+	for _, name := range []string{"version", "server-version", "catalogue", "score", "optimize", "create", "job", "performance", "uplift", "asset", "compliance", "emotions"} {
 		if !strings.Contains(stdout, name) {
 			t.Errorf("help does not list %q:\n%s", name, stdout)
 		}
@@ -170,21 +170,27 @@ func TestRootGlobalFlags(t *testing.T) {
 }
 
 func TestRootCommandsMarkedAsAPI(t *testing.T) {
-	apiCmds := map[string]bool{"server-version": true, "catalogue": true, "score": true, "optimize": true, "job": true, "performance": true, "uplift": true, "asset": true}
+	apiCmds := map[string]bool{"server-version": true, "catalogue": true, "score": true, "optimize": true, "create": true, "job": true, "performance": true, "uplift": true, "asset": true, "compliance": true, "emotions": true}
 	for _, sub := range newRootCmd().Commands() {
 		name := sub.Name()
 		if name == "help" || name == "completion" {
 			continue
 		}
 		_, marked := sub.Annotations[annotationAPI]
-		if name == "asset" {
-			// asset is a group: its subcommands carry the annotation.
+		if sub.HasSubCommands() {
+			// A group: its leaf commands carry the annotation.
 			marked = true
-			for _, c := range sub.Commands() {
-				if _, ok := c.Annotations[annotationAPI]; !ok {
-					t.Errorf("asset %s is not marked as an API command", c.Name())
+			var walk func(*cobra.Command)
+			walk = func(c *cobra.Command) {
+				if c.HasSubCommands() {
+					for _, s := range c.Commands() {
+						walk(s)
+					}
+				} else if _, ok := c.Annotations[annotationAPI]; !ok {
+					t.Errorf("%s is not marked as an API command", c.CommandPath())
 				}
 			}
+			walk(sub)
 		}
 		if marked != apiCmds[name] {
 			t.Errorf("%s: API-marked = %v, want %v", name, marked, apiCmds[name])

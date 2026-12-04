@@ -41,8 +41,9 @@ func newJobCmd(g *globalFlags) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "job JOB_ID",
-		Short: "Read a score or optimize job, waiting for it to finish",
-		Long: `Read a score or optimize job by id (job_ followed by 32 hex digits).
+		Short: "Read a job (score, optimize, create, compliance creative), waiting for it to finish",
+		Long: `Read a job by id (job_ followed by 32 hex digits): a score, optimize,
+create or compliance creative job.
 
 By default the command waits until the job has completed or failed, then prints
 the result. Use --no-wait to print the job as it is now. Jobs are kept for 24
@@ -99,7 +100,7 @@ func (r *jobRequest) Validate() error {
 
 func jobTemplate(r *jobRequest) string {
 	return template([]string{
-		"Read a job. id: job_ followed by 32 hex digits, as printed by score or optimize.",
+		"Read a job. id: job_ followed by 32 hex digits, as printed by score, optimize, create or compliance creative.",
 	}, object{{"id", r.ID}})
 }
 
@@ -137,22 +138,30 @@ func waitJob(ctx context.Context, c *api.Client, job *api.Job, timeout time.Dura
 	return job, raw, nil
 }
 
-// runJob starts a job with start (passing the server-side wait in seconds, 0 with --async),
-// waits for it unless --async, and prints it.
-func runJob(cmd *cobra.Command, g *globalFlags, w waitFlags, c *api.Client, start func(wait int) (*api.Response[api.Job], error)) error {
+// startJob starts a job with start (passing the server-side wait in seconds, 0 with --async),
+// prints the credits, and waits for the job unless --async.
+func startJob(cmd *cobra.Command, w waitFlags, c *api.Client, start func(wait int) (*api.Response[api.Job], error)) (*api.Job, []byte, error) {
 	wait := api.MaxWaitSeconds
 	if w.async {
 		wait = 0
 	}
 	resp, err := start(wait)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	printCredits(cmd.ErrOrStderr(), resp.Header)
 	job, raw := &resp.Value, []byte(resp.Raw)
 	if !w.async && !job.Done() {
-		if job, raw, err = waitJob(cmd.Context(), c, job, w.timeout, cmd.ErrOrStderr()); err != nil {
-			return err
-		}
+		return waitJob(cmd.Context(), c, job, w.timeout, cmd.ErrOrStderr())
+	}
+	return job, raw, nil
+}
+
+// runJob starts a job, waits for it unless --async, and prints it.
+func runJob(cmd *cobra.Command, g *globalFlags, w waitFlags, c *api.Client, start func(wait int) (*api.Response[api.Job], error)) error {
+	job, raw, err := startJob(cmd, w, c, start)
+	if err != nil {
+		return err
 	}
 	return printJob(cmd.OutOrStdout(), g.output, job, raw)
 }
@@ -185,6 +194,12 @@ func renderJob(w io.Writer, job *api.Job) error {
 		if len(e.Categories) > 0 {
 			_, _ = fmt.Fprintf(tw, "Personal data\t%s\n", strings.Join(e.Categories, ", "))
 		}
+	}
+	if job.Creative != nil {
+		return renderCreative(w, tw, job.Creative)
+	}
+	if job.Create != nil {
+		return renderCreate(w, tw, job.Create)
 	}
 	r := job.Result
 	if r == nil {
@@ -230,7 +245,7 @@ func variantTable(w io.Writer, numHeader string, vs []api.Variant, num func(api.
 		lead = func(v api.Variant) string { return orDash(num(v), "%d") + "\t" }
 		leadHeader = numHeader + "\t"
 	}
-	_, _ = fmt.Fprintf(tw, "%sPerformance\tBand\tBrand fit\tCompliance\tText\n", leadHeader)
+	_, _ = fmt.Fprintf(tw, "%sPerformance\tBand\tCompliance\tText\n", leadHeader)
 	for _, v := range vs {
 		compliance := "-"
 		if v.Compliance != nil {
@@ -239,8 +254,48 @@ func variantTable(w io.Writer, numHeader string, vs []api.Variant, num func(api.
 				compliance = v.Compliance.State
 			}
 		}
-		_, _ = fmt.Fprintf(tw, "%s%s\t%s\t%s\t%s\t%s\n", lead(v), orDash(v.Performance, "%d"),
-			orDash(v.PerformanceBand, "%s"), orDash(v.BrandAlignment, "%d/5"), compliance, oneLine(v.Text))
+		_, _ = fmt.Fprintf(tw, "%s%s\t%s\t%s\t%s\n", lead(v), orDash(v.Performance, "%d"),
+			orDash(v.PerformanceBand, "%s"), compliance, oneLine(v.Text))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	return wordTable(w, numHeader, vs, num)
+}
+
+// wordTable lists the words that moved each variant's score, when the server
+// explained any variant. A variant without words shows why (none or unavailable).
+func wordTable(w io.Writer, numHeader string, vs []api.Variant, num func(api.Variant) *int) error {
+	explained := slices.ContainsFunc(vs, func(v api.Variant) bool {
+		return len(v.WordAttribution) > 0 || v.WordAttributionState != ""
+	})
+	if !explained {
+		return nil
+	}
+	_, _ = fmt.Fprintln(w, "\nWords (+ raised, - lowered the score)")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	lead, leadHeader := func(api.Variant) string { return "" }, ""
+	if num != nil {
+		lead = func(v api.Variant) string { return orDash(num(v), "%d") + "\t" }
+		leadHeader = numHeader + "\t"
+	}
+	_, _ = fmt.Fprintf(tw, "%sTouchpoint\tWords\n", leadHeader)
+	for _, v := range vs {
+		if len(v.WordAttribution) == 0 {
+			_, _ = fmt.Fprintf(tw, "%s-\t%s\n", lead(v), orDefault(v.WordAttributionState, "-"))
+			continue
+		}
+		for _, wa := range v.WordAttribution {
+			words := make([]string, 0, len(wa.Words))
+			for _, wc := range wa.Words {
+				sign := "+"
+				if wc.Polarity == "negative" {
+					sign = "-"
+				}
+				words = append(words, fmt.Sprintf("%s%s (%s)", sign, wc.Word, wc.Strength))
+			}
+			_, _ = fmt.Fprintf(tw, "%s%s\t%s\n", lead(v), wa.Touchpoint, strings.Join(words, ", "))
+		}
 	}
 	return tw.Flush()
 }

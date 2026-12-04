@@ -174,22 +174,31 @@ The tool resends a request up to 3 times when the API answers `429 rate_limited`
 |---|---|---|
 | `server-version` | Prints the API server's version, commit, build time, spec date and environment. | `persadomapicli server-version` |
 | `catalogue` | Lists channels, display channels, industries and limits. `--section` prints one section. | `persadomapicli catalogue --section channels` |
-| `score` | Scores 1 to 4 variants for predicted performance, brand fit and compliance risk. | `persadomapicli score -a "Acme Bank" -v "Your card is waiting" -v "Apply in minutes"` |
+| `score` | Scores 1 to 4 variants for predicted performance and compliance risk. | `persadomapicli score -a "Acme Bank" -v "Your card is waiting" -v "Apply in minutes"` |
 | `optimize` | Generates scored, ranked alternatives for one variant. | `persadomapicli optimize -a "Acme Bank" -v "Your card is waiting" --context "0% intro APR for 15 months"` |
-| `job JOB_ID` | Reads a score or optimize job and waits for it to finish. Jobs are kept for 24 hours. | `persadomapicli job job_0123456789abcdef0123456789abcdef` |
+| `create` | Writes new variants for a channel from a brief, ranked best first. | `persadomapicli create -a "Acme Bank" -c PUSH_NOTIFICATION --offer "0% intro APR for 15 months" --score performance` |
+| `job JOB_ID` | Reads a score, optimize, create or compliance creative job and waits for it to finish. Jobs are kept for 24 hours. | `persadomapicli job job_0123456789abcdef0123456789abcdef` |
 | `performance` | Predicts the performance of 1 to 10 variants. | `persadomapicli performance -a "Acme Bank" -v "Your card is waiting"` |
 | `uplift` | Projects the optimization potential and uplift of one variant. | `persadomapicli uplift -a "Acme Bank" -v "Apply today" --category click` |
-| `asset create FILE...` | Uploads files as assets (alias `asset upload`). Expiry 1 to 90 days, default 30. | `persadomapicli asset create brief.pdf --expires-in-days 7 --attr campaign=spring` |
-| `asset list` | Lists your assets, newest first. `--limit`, `--cursor`, `--all`. | `persadomapicli asset list --all` |
+| `asset create FILE...` | Uploads files as assets (alias `asset upload`). Expiry 1 to 90 days, default 30. `--bucket`, `--path`, `--folder`, `--visibility`. | `persadomapicli asset create brief.pdf --expires-in-days 7 --attr campaign=spring` |
+| `asset list` | Lists your assets, newest first. `--limit`, `--cursor`, `--all`, `--bucket`, `--folder`. | `persadomapicli asset list --all` |
 | `asset get ASSET_ID` | Shows an asset's metadata and a one-hour download link. | `persadomapicli asset get 0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40` |
 | `asset download ASSET_ID` | Saves the asset's file. `--out PATH` or `--out -` for stdout, `--force` to overwrite. | `persadomapicli asset download 0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40 --out brief.pdf` |
+| `asset update ASSET_ID` | Moves an asset (`--path`, `--bucket`) or changes its `--visibility`. | `persadomapicli asset update 0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40 --path campaigns/q4` |
+| `asset delete ASSET_ID...` | Deletes assets. | `persadomapicli asset delete 0b9a3a8e-5d1f-4c53-9a77-3f2d6c1e8b40` |
+| `asset bucket list\|create\|rename\|delete` | Lists and manages buckets. | `persadomapicli asset bucket create "Q4 briefs"` |
+| `compliance text` | Checks one text variant against the advertising rules of US, GB, FR or GR. | `persadomapicli compliance text -a "Acme Bank" --country US -v "Get 0% APR for 15 months"` |
+| `compliance creative ASSET_ID...` | Checks PNG, JPEG, WebP or PDF creatives, one job each. `--upload FILE` uploads first. | `persadomapicli compliance creative --country US --upload ad.png` |
+| `emotions list` | Lists the emotion families, definitions and cues. | `persadomapicli emotions list` |
+| `emotions detect` | Detects the emotions of one text. | `persadomapicli emotions detect -t "Ends tonight: 5% cash back"` |
+| `emotions score` | Scores 1 to 10 messages for an industry and channel. | `persadomapicli emotions score --industry FINANCIAL_SERVICES -c EMAIL_SUBJECT -m "Ends tonight"` |
 | `version` | Prints the tool's own version. | `persadomapicli version` |
 
-`score`, `optimize`, `performance` and `uplift` share these flags: `-a/--account` (the brand, required), `-c/--channel`, `--display-channel`, `--industry`, `--country`, `--region`, `--language`, `--parent-id`, `-v/--variant` (plain text, or a JSON object of touchpoints such as `'{"headline":"Hi","body":"Apply today"}'`), `-f/--file` and `-e/--edit`. `optimize` adds `--context`, `--always-use`, `--char-limit`, `--brand-file`, `--style-set`, `--exclude`, `--brand-char-limit`, `--assistant-id` and `--content-seeding`. `uplift` adds `--category`. Run `COMMAND --help` for the allowed values and limits.
+`score`, `optimize`, `performance` and `uplift` share these flags: `-a/--account` (the brand, required), `-c/--channel`, `--display-channel`, `--industry`, `--country`, `--region`, `--language`, `--parent-id`, `--pii-check`, `-v/--variant` (plain text, or a JSON object of touchpoints such as `'{"headline":"Hi","body":"Apply today"}'`), `-f/--file` and `-e/--edit`. `optimize` adds `--context`, `--always-use`, `--char-limit`, `--assistant-id` and `--content-seeding`. `uplift` adds `--category`. Run `COMMAND --help` for the allowed values and limits.
 
 ### Jobs
 
-`score` and `optimize` run as jobs. By default the request asks the API to hold the connection for up to 50 seconds. If the job is still running after that, the command polls it every 2 seconds, and prints the result when it completes. `--async` prints the job id as soon as the API accepts the request, and `persadomapicli job JOB_ID` reads it later. `--timeout` (default 15 minutes) bounds the wait; when it passes, the command exits with an error that names the job so that you can read it later. `job --no-wait` prints the job as it is now.
+`score`, `optimize`, `create` and `compliance creative` run as jobs. By default the request asks the API to hold the connection for up to 50 seconds. If the job is still running after that, the command polls it every 2 seconds, and prints the result when it completes. `--async` prints the job id as soon as the API accepts the request, and `persadomapicli job JOB_ID` reads it later. `--timeout` (default 15 minutes) bounds the wait; when it passes, the command exits with an error that names the job so that you can read it later. `job --no-wait` prints the job as it is now.
 
 ### Requests from a file, from stdin or from the editor
 

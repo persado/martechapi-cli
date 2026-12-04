@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -443,5 +445,20 @@ func TestScoreCommandKeyAndURLFromEnv(t *testing.T) {
 	code, _, stderr := runCLI("score", "-a", "Acme", "-v", "Hi")
 	if code != 0 || len(*seen) != 1 || (*seen)[0].Auth != "Bearer pmk_env" {
 		t.Fatalf("code %d stderr %q seen %+v", code, stderr, *seen)
+	}
+}
+
+func TestScorePIICheckAndCredits(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set(headerCreditsCharged, "2")
+		_, _ = io.WriteString(w, `{"id":"`+testJobID+`","kind":"score","status":"completed","result":null,"error":null}`)
+	}))
+	defer srv.Close()
+	code, _, errb := runCLI("score", "--base-url", srv.URL, "--api-key", "k", "-a", "A", "-v", "x", "--pii-check")
+	if code != 0 || !strings.Contains(body, `"piiCheck":true`) || !strings.Contains(errb, "Credits charged 2, remaining -") {
+		t.Errorf("exit %d body %s stderr %q", code, body, errb)
 	}
 }

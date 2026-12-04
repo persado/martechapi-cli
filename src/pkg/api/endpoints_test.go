@@ -89,6 +89,17 @@ func TestJSONEndpoints(t *testing.T) {
 			},
 		},
 		{
+			name: "create", reply: `{"id":"j3"}`, method: "POST", path: "/v1/create", query: url.Values{"wait": {"50"}},
+			body: `{"channel":"SMS_EMS","account":{"name":"A"},"brief":{"offer":"o"}}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Create(ctx, &CreateRequest{Channel: "SMS_EMS", Account: Account{Name: "A"}, Brief: CreateBrief{Offer: "o"}}, 50)
+				if err != nil {
+					return 0, nil, err
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
 			name: "optimize no wait", reply: `{}`, method: "POST", path: "/v1/optimize",
 			body: `{"account":{"name":"A"},"variant":{"text":"x"}}`,
 			call: func(c *Client) (int, json.RawMessage, error) {
@@ -161,7 +172,7 @@ func TestJSONEndpoints(t *testing.T) {
 		{
 			name: "list assets default", reply: `{"assets":[{"id":"x"}],"nextCursor":"n"}`, method: "GET", path: "/v1/asset/list",
 			call: func(c *Client) (int, json.RawMessage, error) {
-				r, err := c.ListAssets(ctx, 0, "")
+				r, err := c.ListAssets(ctx, AssetQuery{})
 				if err != nil {
 					return 0, nil, err
 				}
@@ -174,7 +185,18 @@ func TestJSONEndpoints(t *testing.T) {
 		{
 			name: "list assets limit cursor", reply: `{}`, method: "GET", path: "/v1/asset/list", query: url.Values{"limit": {"5"}, "cursor": {"c 1"}},
 			call: func(c *Client) (int, json.RawMessage, error) {
-				r, err := c.ListAssets(ctx, 5, "c 1")
+				r, err := c.ListAssets(ctx, AssetQuery{Limit: 5, Cursor: "c 1"})
+				if err != nil {
+					return 0, nil, err
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "list assets bucket and root folder", reply: `{}`, method: "GET", path: "/v1/asset/list", query: url.Values{"bucket": {"brand_guidelines"}, "folder": {""}},
+			call: func(c *Client) (int, json.RawMessage, error) {
+				root := ""
+				r, err := c.ListAssets(ctx, AssetQuery{Bucket: "brand_guidelines", Folder: &root})
 				if err != nil {
 					return 0, nil, err
 				}
@@ -189,6 +211,156 @@ func TestJSONEndpoints(t *testing.T) {
 					return 0, nil, err
 				}
 				if r.Value.URL != "https://u" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "update asset", reply: `{"id":"a1","path":"","bucket":"b1"}`, method: "POST", path: "/v1/asset/update",
+			body: `{"id":"a1","path":"","bucket":"b1"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				root := ""
+				r, err := c.UpdateAsset(ctx, &AssetUpdate{ID: "a1", Path: &root, Bucket: "b1"})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Bucket != "b1" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "delete asset", reply: `{"id":"a1","deleted":true}`, method: "POST", path: "/v1/asset/delete",
+			body: `{"id":"a1"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.DeleteAsset(ctx, "a1")
+				if err != nil {
+					return 0, nil, err
+				}
+				if !r.Value.Deleted {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "buckets", reply: `{"buckets":[{"key":"default","name":"Default","system":true}],"maxUserBuckets":20}`, method: "GET", path: "/v1/asset/buckets",
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Buckets(ctx)
+				if err != nil {
+					return 0, nil, err
+				}
+				if len(r.Value.Buckets) != 1 || !r.Value.Buckets[0].System || r.Value.MaxUserBuckets != 20 {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "create bucket", reply: `{"key":"q4","name":"Q4","system":false}`, method: "POST", path: "/v1/asset/buckets/create",
+			body: `{"name":"Q4"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.CreateBucket(ctx, &BucketCreate{Name: "Q4"})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Key != "q4" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "rename bucket", reply: `{"key":"q4","name":"New","system":false}`, method: "POST", path: "/v1/asset/buckets/rename",
+			body: `{"key":"q4","name":"New"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.RenameBucket(ctx, &BucketRename{Key: "q4", Name: "New"})
+				if err != nil {
+					return 0, nil, err
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "delete bucket", reply: `{"key":"q4","deleted":true}`, method: "POST", path: "/v1/asset/buckets/delete",
+			body: `{"key":"q4"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.DeleteBucket(ctx, "q4")
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Key != "q4" || !r.Value.Deleted {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "compliance", reply: `{"riskLevel":"Low","findings":[]}`, method: "POST", path: "/v1/compliance",
+			body: `{"account":{"name":"A","country":"US"},"variant":{"text":"x"}}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Compliance(ctx, &ComplianceRequest{Account: ComplianceAccount{Name: "A", Country: "US"}, Variant: Touchpoints{"text": "x"}})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.RiskLevel != "Low" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "compliance creative", reply: `{"id":"j3","kind":"compliance_creative"}`, method: "POST", path: "/v1/compliance/creative", query: url.Values{"wait": {"50"}},
+			body: `{"assetId":"sample-creative","account":{"country":"US"}}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.ComplianceCreative(ctx, &ComplianceCreativeRequest{AssetID: SampleCreative, Account: ComplianceAccount{Country: "US"}}, 50)
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Kind != JobKindCompliance {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "emotion taxonomy", reply: `{"families":[{"key":"a","name":"A","description":"d","emotions":["x"]}],"emotions":[]}`, method: "GET", path: "/v1/emotions",
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.EmotionTaxonomy(ctx)
+				if err != nil {
+					return 0, nil, err
+				}
+				if len(r.Value.Families) != 1 {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "emotions", reply: `{"version":"v1","emotions":[{"emotion":"curiosity","confidence":0.5}]}`, method: "POST", path: "/v1/emotions",
+			body: `{"text":"hi","topK":3}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.Emotions(ctx, &EmotionsRequest{Text: "hi", TopK: 3})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Emotions[0].Emotion != "curiosity" {
+					t.Errorf("value = %+v", r.Value)
+				}
+				return r.Status, r.Raw, nil
+			},
+		},
+		{
+			name: "emotion score", reply: `{"results":[{"text":"a","emotionScore":null}]}`, method: "POST", path: "/v1/emotions/score",
+			body: `{"messages":["a"],"industry":"EDUCATION","channel":"SMS_EMS"}`,
+			call: func(c *Client) (int, json.RawMessage, error) {
+				r, err := c.EmotionScore(ctx, &EmotionScoreRequest{Messages: []string{"a"}, Industry: "EDUCATION", Channel: "SMS_EMS"})
+				if err != nil {
+					return 0, nil, err
+				}
+				if r.Value.Results[0].EmotionScore != nil {
 					t.Errorf("value = %+v", r.Value)
 				}
 				return r.Status, r.Raw, nil

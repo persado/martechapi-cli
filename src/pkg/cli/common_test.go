@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -592,5 +593,134 @@ func TestOneLine(t *testing.T) {
 		if got := oneLine(tc.in); got != tc.want {
 			t.Errorf("oneLine(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestPrintCredits(t *testing.T) {
+	for _, tt := range []struct {
+		charged, remaining, want string
+	}{
+		{"", "", ""},
+		{"5", "95", "Credits charged 5, remaining 95\n"},
+		{"", "7", "Credits charged -, remaining 7\n"},
+	} {
+		h := http.Header{}
+		if tt.charged != "" {
+			h.Set(headerCreditsCharged, tt.charged)
+		}
+		if tt.remaining != "" {
+			h.Set(headerCreditsRemaining, tt.remaining)
+		}
+		var b bytes.Buffer
+		printCredits(&b, h)
+		if b.String() != tt.want {
+			t.Errorf("printCredits(%q, %q) = %q, want %q", tt.charged, tt.remaining, b.String(), tt.want)
+		}
+	}
+}
+
+func TestApplyPII(t *testing.T) {
+	var v, dst bool
+	cmd := &cobra.Command{}
+	piiFlag(cmd, &v)
+	applyPII(cmd, &dst, true)
+	if dst {
+		t.Error("set without the flag")
+	}
+	if err := cmd.Flags().Parse([]string{"--pii-check"}); err != nil {
+		t.Fatal(err)
+	}
+	applyPII(cmd, &dst, v)
+	if !dst {
+		t.Error("not set with the flag")
+	}
+}
+
+func TestDashIfEmpty(t *testing.T) {
+	if dashIfEmpty("") != "-" || dashIfEmpty("x") != "x" {
+		t.Error("dashIfEmpty")
+	}
+}
+
+func TestAssetErr(t *testing.T) {
+	other := errors.New("boom")
+	if assetErr("x", other) != other {
+		t.Error("non-API error changed")
+	}
+	if err := assetErr("x", &api.Error{Status: 500, Message: "m"}); strings.Contains(err.Error(), "not found") {
+		t.Errorf("500 got next step: %v", err)
+	}
+	if err := assetErr("x", &api.Error{Status: 404, Message: "m"}); !strings.Contains(err.Error(), "asset x not found or expired; list your assets with: persadomapicli asset list") {
+		t.Errorf("404: %v", err)
+	}
+}
+
+func TestRenderRegulationsAndReminders(t *testing.T) {
+	var b bytes.Buffer
+	if err := renderRegulations(&b, nil); err != nil || b.Len() != 0 {
+		t.Errorf("empty regulations printed %q", b.String())
+	}
+	if err := renderReminders(&b, nil); err != nil || b.Len() != 0 {
+		t.Errorf("empty reminders printed %q", b.String())
+	}
+	_ = renderRegulations(&b, map[string]string{"B": "flagged", "A": "compliant"})
+	_ = renderReminders(&b, []api.ComplianceReminder{{DisplayName: "CAN-SPAM", Message: "a\nb"}})
+	want := "Regulations\nRegulation Status\nA compliant\nB flagged\n\nReminders\nRegulation Reminder\nCAN-SPAM a / b"
+	if got := normalizeLines(b.String()); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestOrEmptyList(t *testing.T) {
+	if got := orEmptyList[string](nil); got == nil || len(got) != 0 {
+		t.Errorf("nil: %v", got)
+	}
+	if got := orEmptyList([]int{1}); len(got) != 1 {
+		t.Errorf("kept: %v", got)
+	}
+}
+
+func TestComplianceHelp(t *testing.T) {
+	text := strings.Join(complianceHelp(), "\n")
+	for _, want := range []string{"US, GB, UK, FR, GR", "PROMOTIONAL", "CREDIT_CARDS", "versionDate", piiHelp} {
+		if !strings.Contains(text, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+}
+
+func TestNum(t *testing.T) {
+	v := -0.0607
+	if num(nil) != "-" || num(&v) != "-0.0607" {
+		t.Errorf("num: %q %q", num(nil), num(&v))
+	}
+}
+
+func TestEmotionFlags(t *testing.T) {
+	tests := []struct {
+		name                   string
+		args                   []string
+		wantInd, wantCh, wantV string
+	}{
+		{"unset keeps the request", nil, "FROM_FILE", "FROM_FILE", "v1"},
+		{"set normalises case", []string{"--industry", "retail_ecommerce", "-c", "sms_ems", "--version", "V2"}, "RETAIL_ECOMMERCE", "SMS_EMS", "v2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var fi, fc, fv string
+			cmd := &cobra.Command{Use: "x"}
+			emotionFlags(cmd, &fi, &fc, &fv, "(note)", "(note)")
+			if f := cmd.Flags().Lookup("industry"); f == nil || !strings.Contains(f.Usage, "(note)") {
+				t.Fatalf("industry flag %+v", f)
+			}
+			if err := cmd.ParseFlags(tc.args); err != nil {
+				t.Fatal(err)
+			}
+			ind, ch, v := "FROM_FILE", "FROM_FILE", "v1"
+			applyEmotionFlags(cmd, &ind, &ch, &v, fi, fc, fv)
+			if ind != tc.wantInd || ch != tc.wantCh || v != tc.wantV {
+				t.Errorf("got %q %q %q", ind, ch, v)
+			}
+		})
 	}
 }
